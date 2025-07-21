@@ -82,7 +82,7 @@ contract MaseerPriceUSD is MaseerImplementation{
     }
 
     function paused() external view returns (bool) {
-        return (_uint256Slot(_USDT_PRICE_SLOT) == 0) ? true : false;
+        return (_uint256Slot(_USDT_PRICE_SLOT) == 0 || Pip(_addressSlot(_USDT_PIP_SLOT)).read() == 0) ? true : false;
     }
 
     function file(bytes32 what, bytes32 data) external auth {

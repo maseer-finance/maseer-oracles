@@ -171,6 +171,23 @@ contract MaseerOnePriceTest is Test {
         assertEq(pip.read(), 0);
     }
 
+    function testPause_Underlying() public {
+        assertTrue(pip.paused());
+        assertFalse(MockMaseerPrice(usdtPip).paused());
+
+        vm.prank(pipBud);
+        pip.poke(1);
+
+        // Not paused if price is anything other than 0
+        assertFalse(pip.paused());
+        assertFalse(MockMaseerPrice(usdtPip).paused());
+
+        MockMaseerPrice(usdtPip).setPrice(0);
+
+        assertTrue(pip.paused());
+        assertEq(pip.read(), 0);
+    }
+
     function testPriceName() public {
         assertEq(pip.name(), "");
 

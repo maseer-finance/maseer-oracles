@@ -21,4 +21,8 @@ contract MockMaseerPrice {
     function read() external view returns (uint256) {
         return _price;
     }
+
+    function paused() external view returns (bool) {
+        return _price == 0;
+    }
 }
