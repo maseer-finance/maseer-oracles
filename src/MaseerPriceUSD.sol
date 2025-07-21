@@ -16,34 +16,53 @@ pragma solidity ^0.8.28;
 
 import {MaseerImplementation} from "maseer-one/MaseerImplementation.sol";
 
+interface Pip {
+    function read() external view returns (uint256);
+    function decimals() external view returns (uint8);
+}
+
 contract MaseerPriceUSD is MaseerImplementation{
 
-    bytes32 internal constant _NAME_SLOT     = keccak256("maseer.price.name");
-    bytes32 internal constant _PRICE_SLOT    = keccak256("maseer.price.price");
-    bytes32 internal constant _DECIMALS_SLOT = keccak256("maseer.price.decimals");
-
-    // Slot 0
-    bytes32 private _emptySlot;
-    // Slot 1
-    mapping (address => uint256) public bud;
-    // Allocate slots 2-49
-    uint256[48] private __gap;
+    bytes32 internal constant _NAME_SLOT       = keccak256("maseer.price.name");
+    bytes32 internal constant _USDT_PRICE_SLOT = keccak256("maseer.price.usdtprice");
+    bytes32 internal constant _USDT_PIP_SLOT   = keccak256("maseer.price.usdtpip");
+    bytes32 internal constant _DECIMALS_SLOT   = keccak256("maseer.price.decimals");
+    bytes32 internal constant _BUDS_SLOT       = keccak256("maseer.price.buds");
 
     event File(bytes32 indexed what, bytes32 data);
     event Poke(uint256 indexed price, uint256 indexed timestamp);
+    event Kiss(address indexed usr);
+    event Diss(address indexed usr);
 
-    function kiss(address usr) external auth { bud[usr] = 1; }
-    function diss(address usr) external auth { bud[usr] = 0; }
+    function kiss(address usr) external auth {
+        _setVal(keccak256(abi.encode(_BUDS_SLOT, usr)), bytes32(uint256(1)));
+        emit Kiss(usr);
+    }
+    function diss(address usr) external auth {
+        _setVal(keccak256(abi.encode(_BUDS_SLOT, usr)), bytes32(uint256(0)));
+        emit Diss(usr);
+    }
     modifier buds() {
-        if (bud[msg.sender] != 1) revert NotAuthorized(msg.sender);
+        if (uint256(_getVal(keccak256(abi.encode(_BUDS_SLOT, msg.sender)))) != 1) revert NotAuthorized(msg.sender);
         _;
     }
 
-    constructor() {
-    }
+    constructor() {}
 
     function read() external view returns (uint256) {
-        return _uint256Slot(_PRICE_SLOT);
+        Pip usdtPip = Pip(_addressSlot(_USDT_PIP_SLOT));
+        uint256 usdtValue = usdtPip.read();
+        if (usdtValue == 0) return 0;
+        uint8 _decimals = uint8(_uint256Slot(_DECIMALS_SLOT));
+        uint8 usdtDecimals = usdtPip.decimals();
+        // Scale Pip price up or down to Oracle decimals
+        if (usdtDecimals > _decimals) {
+            usdtValue = usdtValue / 10 ** (usdtDecimals - _decimals);
+        } else {
+            usdtValue = usdtValue * 10 ** (_decimals - usdtDecimals);
+        }
+        uint256 usdtPrice = _uint256Slot(_USDT_PRICE_SLOT);
+        return usdtPrice * usdtValue / 10 ** _decimals;
     }
 
     function poke(uint256 read_) public buds {
@@ -63,20 +82,24 @@ contract MaseerPriceUSD is MaseerImplementation{
     }
 
     function paused() external view returns (bool) {
-        return (_uint256Slot(_PRICE_SLOT) == 0) ? true : false;
+        return (_uint256Slot(_USDT_PRICE_SLOT) == 0) ? true : false;
     }
 
     function file(bytes32 what, bytes32 data) external auth {
         if      (what == "price")    _poke(uint256(data));
         else if (what == "name")     _setVal(_NAME_SLOT, _b32toString(data));
         else if (what == "decimals" && uint256(data) <= 18) _setVal(_DECIMALS_SLOT, data);
+        else if (what == "usdtpip")  _setVal(_USDT_PIP_SLOT, address(uint160(uint256(data))));
         else    revert UnrecognizedParam(data);
         emit    File(what, data);
     }
 
     function _poke(uint256 read_) internal {
-        _setVal(_PRICE_SLOT, bytes32(read_));
+        _setVal(_USDT_PRICE_SLOT, bytes32(read_));
         emit Poke(read_, block.timestamp);
     }
 
+    function bud(address usr) external view returns (uint256) {
+        return uint256(_getVal(keccak256(abi.encode(_BUDS_SLOT, usr))));
+    }
 }
