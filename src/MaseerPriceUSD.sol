@@ -14,9 +14,9 @@
 // limitations under the License.
 pragma solidity ^0.8.28;
 
-import {MaseerImplementation} from "./MaseerImplementation.sol";
+import {MaseerImplementation} from "maseer-one/MaseerImplementation.sol";
 
-contract MaseerPrice is MaseerImplementation{
+contract MaseerPriceUSD is MaseerImplementation{
 
     bytes32 internal constant _NAME_SLOT     = keccak256("maseer.price.name");
     bytes32 internal constant _PRICE_SLOT    = keccak256("maseer.price.price");
@@ -39,7 +39,8 @@ contract MaseerPrice is MaseerImplementation{
         _;
     }
 
-    constructor() {}
+    constructor() {
+    }
 
     function read() external view returns (uint256) {
         return _uint256Slot(_PRICE_SLOT);
