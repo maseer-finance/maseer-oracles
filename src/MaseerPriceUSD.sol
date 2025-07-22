@@ -23,11 +23,11 @@ interface Pip {
 
 contract MaseerPriceUSD is MaseerImplementation{
 
-    bytes32 internal constant _NAME_SLOT       = keccak256("maseer.price.name");
-    bytes32 internal constant _USDT_PRICE_SLOT = keccak256("maseer.price.usdtprice");
-    bytes32 internal constant _USDT_PIP_SLOT   = keccak256("maseer.price.usdtpip");
-    bytes32 internal constant _DECIMALS_SLOT   = keccak256("maseer.price.decimals");
-    bytes32 internal constant _BUDS_SLOT       = keccak256("maseer.price.buds");
+    bytes32 internal constant _NAME_SLOT       = keccak256("maseer.price.usd.name");
+    bytes32 internal constant _DECIMALS_SLOT   = keccak256("maseer.price.usd.decimals");
+    bytes32 internal constant _BUDS_SLOT       = keccak256("maseer.price.usd.buds");
+    bytes32 internal constant _USDT_PRICE_SLOT = keccak256("maseer.price.usdt.price");
+    bytes32 internal constant _USDT_PIP_SLOT   = keccak256("maseer.price.usdt.pip");
 
     event File(bytes32 indexed what, bytes32 data);
     event Poke(uint256 indexed price, uint256 indexed timestamp);
