@@ -31,7 +31,7 @@ contract MaseerOnePriceTest is Test {
         usdtPip = address(new MockMaseerPrice());
         pipImpl = address(new MaseerPriceUSD());
         pip = MaseerPriceUSD(address(new MaseerProxy(pipImpl)));
-        pip.file("usdtpip", bytes32(uint256(uint160(usdtPip))));
+        pip.file("pip", bytes32(uint256(uint160(usdtPip))));
 
         pip.rely(pipAuth);
         pip.kiss(pipBud);
