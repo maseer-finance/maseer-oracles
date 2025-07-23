@@ -3,21 +3,21 @@ pragma solidity ^0.8.28;
 
 import {Test, console2} from "forge-std/Test.sol";
 
-import {MaseerPriceUSD, MaseerImplementation} from "../src/MaseerPriceUSD.sol";
+import {MaseerPriceLens} from "../src/MaseerPriceLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
 import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerOnePriceTest is Test {
 
-    address        alice;
-    address        bob;
-    address        carol;
-    address        david;
-    address        pipAuth;
-    address        pipBud;
-    address        usdtPip;
-    address        pipImpl;
-    MaseerPriceUSD pip;
+    address         alice;
+    address         bob;
+    address         carol;
+    address         david;
+    address         pipAuth;
+    address         pipBud;
+    address         usdtPip;
+    address         pipImpl;
+    MaseerPriceLens pip;
 
     constructor () {
         alice  = makeAddr("alice");
@@ -29,12 +29,11 @@ contract MaseerOnePriceTest is Test {
         pipBud  = makeAddr("pipBud");
         
         usdtPip = address(new MockMaseerPrice());
-        pipImpl = address(new MaseerPriceUSD());
-        pip = MaseerPriceUSD(address(new MaseerProxy(pipImpl)));
-        pip.file("pip", bytes32(uint256(uint160(usdtPip))));
+        MockMaseerPrice(usdtPip).rely(pipAuth);
+        MockMaseerPrice(usdtPip).kiss(pipBud);
 
-        pip.rely(pipAuth);
-        pip.kiss(pipBud);
+        pipImpl = address(new MaseerPriceLens(usdtPip, 6));
+        pip = MaseerPriceLens(address(new MaseerProxy(pipImpl)));
     }
 
     function setUp() public {
@@ -44,48 +43,54 @@ contract MaseerOnePriceTest is Test {
 
     // MaseerPriceUSD Tests
     function test_scales_from_6_to_18_decimals() public {
-        pip.file("decimals", bytes32(uint256(18)));
-        pip.file("price", bytes32(uint256(1e18)));
+        address impl = address(new MaseerPriceLens(usdtPip, 18));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e18);
 
-        assertEq(pip.read(), 1e18);
+        assertEq(thisPip.read(), 1e18);
     }
 
     function test_scales_from_6_to_6_decimals() public {
-        pip.file("decimals", bytes32(uint256(6)));
-        pip.file("price", bytes32(uint256(1e6)));
+        address impl = address(new MaseerPriceLens(usdtPip, 6));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e6);
 
-        assertEq(pip.read(), 1e6);
+        assertEq(thisPip.read(), 1e6);
     }
 
     function test_scales_from_6_to_2_decimals() public {
-        pip.file("decimals", bytes32(uint256(2)));
-        pip.file("price", bytes32(uint256(1e2)));
+        address impl = address(new MaseerPriceLens(usdtPip, 2));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e2);
 
-        assertEq(pip.read(), 1e2);
+        assertEq(thisPip.read(), 1e2);
     }
 
     function test_properly_converts_CANA_price_to_DAI() public {
-        pip.file("decimals", bytes32(uint256(18)));
-        pip.file("price", bytes32(uint256(1e18)));
+        address impl = address(new MaseerPriceLens(usdtPip, 18));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e18);
         MockMaseerPrice(usdtPip).setPrice(27.34 * 1e6);
 
-        assertEq(pip.read(), 27.34 * 1e18);
+        assertEq(thisPip.read(), 27.34 * 1e18);
     }
 
     function test_properly_converts_CANA_price_to_USDC() public {
-        pip.file("decimals", bytes32(uint256(6)));
-        pip.file("price", bytes32(uint256(1e6)));
+        address impl = address(new MaseerPriceLens(usdtPip, 6));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e6);
         MockMaseerPrice(usdtPip).setPrice(27.34 * 1e6);
 
-        assertEq(pip.read(), 27.34 * 1e6);
+        assertEq(thisPip.read(), 27.34 * 1e6);
     }
 
     function test_properly_converts_CANA_price_to_GUSD() public {
-        pip.file("decimals", bytes32(uint256(2)));
-        pip.file("price", bytes32(uint256(1e2)));
+        address impl = address(new MaseerPriceLens(usdtPip, 2));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
+        thisPip.poke(1e2);
         MockMaseerPrice(usdtPip).setPrice(27.3456 * 1e6);
 
-        assertEq(pip.read(), 27.34 * 1e2);
+        assertEq(thisPip.read(), 27.34 * 1e2);
     }
 
     // MaseerPrice Tests
@@ -93,66 +98,17 @@ contract MaseerOnePriceTest is Test {
         assertEq(pip.read(), 0);
 
         vm.expectEmit();
-        emit MaseerPriceUSD.Poke(30240000, block.timestamp);
+        emit MaseerPriceLens.Poke(30240000, block.timestamp);
         vm.prank(pipBud);
         pip.poke(30240000);
 
-        assertEq(pip.read(), 30240000);
+        assertEq(pip.price(), 30240000);
 
         // bob is not authorized to update the price
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLens.NotAuthorized.selector, bob));
         pip.poke(1337);
-        assertEq(pip.read(), 30240000);
-    }
-
-    function testKiss() public {
-
-        assertEq(pip.bud(alice), 0);
-        assertEq(pip.bud(bob), 0);
-
-        vm.prank(pipAuth);
-        pip.kiss(alice);
-
-        assertEq(pip.bud(alice), 1);
-        assertEq(pip.bud(bob), 0);
-
-        vm.prank(pipAuth);
-        pip.kiss(bob);
-
-        assertEq(pip.bud(alice), 1);
-        assertEq(pip.bud(bob), 1);
-
-        vm.expectRevert();
-        vm.prank(bob);
-        pip.kiss(carol);
-    }
-
-    function testDiss() public {
-
-        vm.prank(pipAuth);
-        pip.kiss(alice);
-        vm.prank(pipAuth);
-        pip.kiss(bob);
-
-        assertEq(pip.bud(alice), 1);
-        assertEq(pip.bud(bob), 1);
-
-        vm.expectRevert();
-        vm.prank(bob);
-        pip.diss(alice);
-
-        vm.prank(pipAuth);
-        pip.diss(alice);
-
-        assertEq(pip.bud(alice), 0);
-        assertEq(pip.bud(bob), 1);
-
-        vm.prank(pipAuth);
-        pip.diss(bob);
-
-        assertEq(pip.bud(alice), 0);
-        assertEq(pip.bud(bob), 0);
+        assertEq(pip.price(), 30240000);
     }
 
     function testPause() public {
@@ -197,14 +153,14 @@ contract MaseerOnePriceTest is Test {
         assertEq(pip.name(), "CANAUSDT");
 
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLens.NotAuthorized.selector, bob));
         pip.file("name", "URHACKED");
 
         assertEq(pip.name(), "CANAUSDT");
     }
 
     function testPriceRead() public {
-        assertEq(pip.read(), 0);
+        assertEq(pip.price(), 0);
 
         // Example where price is $30.24
         // 1 CANA = 30.24 USDT
@@ -212,19 +168,19 @@ contract MaseerOnePriceTest is Test {
         vm.prank(pipBud);
         pip.poke(30240000);
 
-        assertEq(pip.read(), 30240000);
+        assertEq(pip.price(), 30240000);
 
         // bob is not authorized to update the price
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLens.NotAuthorized.selector, bob));
         pip.poke(1337);
-        assertEq(pip.read(), 30240000);
+        assertEq(pip.price(), 30240000);
 
         // update price via file
         vm.prank(pipAuth);
         pip.file("price", bytes32(uint256(30240001)));
 
-        assertEq(pip.read(), 30240001);
+        assertEq(pip.price(), 30240001);
     }
 
     function testFuzzPriceUpdate(uint256 _price, uint256 _rand) public {
@@ -232,7 +188,10 @@ contract MaseerOnePriceTest is Test {
         // Fail 10% of the time
         bool _nope = (_rand % 10 == 0);
         if (_nope) {
-            vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, address(this)));
+            MockMaseerPrice(usdtPip).deny(address(this));
+            MockMaseerPrice(usdtPip).diss(address(this));
+            
+            vm.expectRevert(abi.encodeWithSelector(MaseerPriceLens.NotAuthorized.selector, address(this)));
             pip.poke(_price);
             return;
         }
@@ -240,16 +199,16 @@ contract MaseerOnePriceTest is Test {
         vm.prank(pipBud);
         pip.poke(_price);
 
-        assertEq(pip.read(), _price);
+        assertEq(pip.price(), _price);
 
         vm.prank(pipBud);
         pip.poke(0);
-        assertEq(pip.read(), 0);
+        assertEq(pip.price(), 0);
 
         vm.prank(pipAuth);
         pip.file("price", bytes32(_price));
 
-        assertEq(pip.read(), _price);
+        assertEq(pip.price(), _price);
     }
 
     function testFuzzNameUpdate(bytes32 _name) public {
@@ -258,23 +217,6 @@ contract MaseerOnePriceTest is Test {
         pip.file("name", _name);
 
         assertEq(pip.name(), _bytes32toString(_name));
-    }
-
-    function testFuzzDecimalsUpdate(uint256 _decimals) public {
-
-        _decimals = bound(_decimals, 0, 20);
-
-        if (_decimals > 18) {
-            vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.UnrecognizedParam.selector, bytes32(_decimals)));
-            vm.prank(pipAuth);
-            pip.file("decimals", bytes32(_decimals));
-            return;
-        }
-
-        vm.prank(pipAuth);
-        pip.file("decimals", bytes32(_decimals));
-
-        assertEq(pip.decimals(), _decimals);
     }
 
     function _bytes32toString(bytes32 _bytes32) internal pure returns (string memory) {

@@ -2,8 +2,8 @@
 pragma solidity ^0.8.13;
 
 import {Script, console} from "forge-std/Script.sol";
-import {MaseerPriceUSD} from "../src/MaseerPriceUSD.sol";
-contract MaseerPriceUSDScript is Script {
+import {MaseerPriceLens} from "../src/MaseerPriceLens.sol";
+contract MaseerPriceLensScript is Script {
 
     function setUp() public {}
 

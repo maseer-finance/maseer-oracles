@@ -5,6 +5,13 @@ contract MockMaseerPrice {
 
     uint256 internal _price;
     uint8   internal _decimals;
+    mapping(address => uint256) internal _wards;
+    mapping(address => uint256) internal _buds;
+
+    constructor() {
+        _wards[msg.sender] = 1;
+        _buds[msg.sender] = 1;
+    }
 
     function setPrice(uint256 price_) external {
         _price = price_;
@@ -25,4 +32,29 @@ contract MockMaseerPrice {
     function paused() external view returns (bool) {
         return _price == 0;
     }
+
+    function wards(address usr) external view returns (uint256) {
+        return _wards[usr];
+    }
+
+    function bud(address usr) external view returns (uint256) {
+        return _buds[usr];
+    }
+
+    function rely(address usr) external {
+        _wards[usr] = 1;
+    }
+
+    function deny(address usr) external {
+        _wards[usr] = 0;
+    }
+
+    function kiss(address usr) external {
+        _buds[usr] = 1;
+    }
+
+    function diss(address usr) external {
+        _buds[usr] = 0;
+    }
+    
 }
