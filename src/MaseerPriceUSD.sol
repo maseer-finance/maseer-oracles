@@ -26,8 +26,8 @@ contract MaseerPriceUSD is MaseerImplementation{
     bytes32 internal constant _NAME_SLOT       = keccak256("maseer.price.usd.name");
     bytes32 internal constant _DECIMALS_SLOT   = keccak256("maseer.price.usd.decimals");
     bytes32 internal constant _BUDS_SLOT       = keccak256("maseer.price.usd.buds");
-    bytes32 internal constant _USDT_PRICE_SLOT = keccak256("maseer.price.usdt.price");
-    bytes32 internal constant _USDT_PIP_SLOT   = keccak256("maseer.price.usdt.pip");
+    bytes32 internal constant _PRICE_SLOT      = keccak256("maseer.price.usd.price");
+    bytes32 internal constant _PIP_SLOT        = keccak256("maseer.price.usd.pip");
 
     event File(bytes32 indexed what, bytes32 data);
     event Poke(uint256 indexed price, uint256 indexed timestamp);
@@ -50,19 +50,19 @@ contract MaseerPriceUSD is MaseerImplementation{
     constructor() {}
 
     function read() external view returns (uint256) {
-        Pip usdtPip = Pip(_addressSlot(_USDT_PIP_SLOT));
-        uint256 usdtValue = usdtPip.read();
-        if (usdtValue == 0) return 0;
+        Pip pip = Pip(_addressSlot(_PIP_SLOT));
+        uint256 pipValue = pip.read();
+        if (pipValue == 0) return 0;
         uint8 _decimals = uint8(_uint256Slot(_DECIMALS_SLOT));
-        uint8 usdtDecimals = usdtPip.decimals();
+        uint8 pipDecimals = pip.decimals();
         // Scale Pip price up or down to Oracle decimals
-        if (usdtDecimals > _decimals) {
-            usdtValue = usdtValue / 10 ** (usdtDecimals - _decimals);
+        if (pipDecimals > _decimals) {
+            pipValue = pipValue / 10 ** (pipDecimals - _decimals);
         } else {
-            usdtValue = usdtValue * 10 ** (_decimals - usdtDecimals);
+            pipValue = pipValue * 10 ** (_decimals - pipDecimals);
         }
-        uint256 usdtPrice = _uint256Slot(_USDT_PRICE_SLOT);
-        return usdtPrice * usdtValue / 10 ** _decimals;
+        uint256 price = _uint256Slot(_PRICE_SLOT);
+        return price * pipValue / 10 ** _decimals;
     }
 
     function poke(uint256 read_) public buds {
@@ -82,20 +82,20 @@ contract MaseerPriceUSD is MaseerImplementation{
     }
 
     function paused() external view returns (bool) {
-        return (_uint256Slot(_USDT_PRICE_SLOT) == 0 || Pip(_addressSlot(_USDT_PIP_SLOT)).read() == 0) ? true : false;
+        return (_uint256Slot(_PRICE_SLOT) == 0 || Pip(_addressSlot(_PIP_SLOT)).read() == 0) ? true : false;
     }
 
     function file(bytes32 what, bytes32 data) external auth {
         if      (what == "price")    _poke(uint256(data));
         else if (what == "name")     _setVal(_NAME_SLOT, _b32toString(data));
         else if (what == "decimals" && uint256(data) <= 18) _setVal(_DECIMALS_SLOT, data);
-        else if (what == "usdtpip")  _setVal(_USDT_PIP_SLOT, address(uint160(uint256(data))));
+        else if (what == "pip")  _setVal(_PIP_SLOT, address(uint160(uint256(data))));
         else    revert UnrecognizedParam(data);
         emit    File(what, data);
     }
 
     function _poke(uint256 read_) internal {
-        _setVal(_USDT_PRICE_SLOT, bytes32(read_));
+        _setVal(_PRICE_SLOT, bytes32(read_));
         emit Poke(read_, block.timestamp);
     }
 
