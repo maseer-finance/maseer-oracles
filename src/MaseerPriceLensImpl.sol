@@ -21,7 +21,7 @@ interface Pip {
     function bud(address usr) external view returns (uint256);
 }
 
-contract MaseerPriceLens{
+contract MaseerPriceLensImpl {
 
     Pip     public immutable pip;
     uint8   public immutable pipDecimals;
