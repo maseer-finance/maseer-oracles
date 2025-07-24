@@ -23,7 +23,8 @@ interface Pip {
 
 contract MaseerPriceLensImpl {
 
-    Pip     public immutable pip;
+    Pip private immutable _pip;
+
     uint8   public immutable pipDecimals;
     uint8   public immutable decimals;
     uint256 public immutable pipScaling;
@@ -42,24 +43,24 @@ contract MaseerPriceLensImpl {
     }
 
     modifier auth() {
-        if (pip.wards(msg.sender) != 1) revert NotAuthorized(msg.sender);
+        if (_pip.wards(msg.sender) != 1) revert NotAuthorized(msg.sender);
         _;
     }
     
     modifier buds() {
-        if (pip.bud(msg.sender) != 1) revert NotAuthorized(msg.sender);
+        if (_pip.bud(msg.sender) != 1) revert NotAuthorized(msg.sender);
         _;
     }
 
-    constructor(address _pip, uint8 _decimals) {
-        pip = Pip(_pip);
-        decimals = _decimals;
-        pipDecimals = Pip(_pip).decimals();
+    constructor(address pip_, uint8 decimals_) {
+        _pip = Pip(pip_);
+        decimals = decimals_;
+        pipDecimals = Pip(pip_).decimals();
         pipScaling = 10 ** (27 - pipDecimals);
     }
 
     function read() external view returns (uint256) {
-        uint256 pipValue = pip.read();
+        uint256 pipValue = _pip.read();
         if (pipValue == 0) return 0;
         uint256 _price = _uint256Slot(_PRICE_SLOT);
         return _price * (pipValue * pipScaling) / 10 ** 27;
@@ -78,7 +79,7 @@ contract MaseerPriceLensImpl {
     }
 
     function paused() external view returns (bool) {
-        return (_uint256Slot(_PRICE_SLOT) == 0 || pip.read() == 0) ? true : false;
+        return (_uint256Slot(_PRICE_SLOT) == 0 || _pip.read() == 0) ? true : false;
     }
 
     function file(bytes32 what, bytes32 data) external auth {
@@ -89,11 +90,15 @@ contract MaseerPriceLensImpl {
     }
 
     function wards(address usr) external view returns (uint256) {
-        return pip.wards(usr);
+        return _pip.wards(usr);
     }
 
     function bud(address usr) external view returns (uint256) {
-        return pip.bud(usr);
+        return _pip.bud(usr);
+    }
+
+    function pip() external view returns (address) {
+        return address(_pip);
     }
 
     function price() external view returns (uint256) {
