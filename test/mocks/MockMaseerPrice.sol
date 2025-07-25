@@ -5,6 +5,7 @@ contract MockMaseerPrice {
 
     uint256 internal _price;
     uint8   internal _decimals;
+    string  internal _name;
     mapping(address => uint256) internal _wards;
     mapping(address => uint256) internal _buds;
 
@@ -19,6 +20,10 @@ contract MockMaseerPrice {
 
     function setDecimals(uint8 decimals_) external {
         _decimals = decimals_;
+    }
+
+    function setName(string memory name_) external {
+        _name = name_;
     }
 
     function decimals() external view returns ( uint8 ) {

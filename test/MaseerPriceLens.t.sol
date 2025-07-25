@@ -34,6 +34,7 @@ contract MaseerOnePriceTest is Test {
 
         pipImpl = address(new MaseerPriceLens(usdtPip, 6));
         pip = MaseerPriceLens(address(new MaseerProxy(pipImpl)));
+        pip.deny(address(this));
     }
 
     function setUp() public {
