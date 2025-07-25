@@ -3,9 +3,9 @@ pragma solidity ^0.8.28;
 
 import {Test, console2} from "forge-std/Test.sol";
 
-import {MaseerPriceLensImpl} from "../src/MaseerPriceLensImpl.sol";
+import {MaseerPriceLens, MaseerImplementation} from "../src/MaseerPriceLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
-import {MaseerPriceLensProxy} from "../src/MaseerPriceLensProxy.sol";
+import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerOnePriceTest is Test {
 
@@ -17,7 +17,7 @@ contract MaseerOnePriceTest is Test {
     address             pipBud;
     address             usdtPip;
     address             pipImpl;
-    MaseerPriceLensImpl pip;
+    MaseerPriceLens pip;
 
     constructor () {
         alice  = makeAddr("alice");
@@ -32,8 +32,8 @@ contract MaseerOnePriceTest is Test {
         MockMaseerPrice(usdtPip).rely(pipAuth);
         MockMaseerPrice(usdtPip).kiss(pipBud);
 
-        pipImpl = address(new MaseerPriceLensImpl(usdtPip, 6));
-        pip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(pipImpl)));
+        pipImpl = address(new MaseerPriceLens(usdtPip, 6));
+        pip = MaseerPriceLens(address(new MaseerProxy(pipImpl)));
     }
 
     function setUp() public {
@@ -43,32 +43,32 @@ contract MaseerOnePriceTest is Test {
 
     // MaseerPriceUSD Tests
     function test_scales_from_6_to_18_decimals() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 18));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 18));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e18);
 
         assertEq(thisPip.read(), 1e18);
     }
 
     function test_scales_from_6_to_6_decimals() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 6));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 6));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e6);
 
         assertEq(thisPip.read(), 1e6);
     }
 
     function test_scales_from_6_to_2_decimals() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 2));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 2));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e2);
 
         assertEq(thisPip.read(), 1e2);
     }
 
     function test_properly_converts_CANA_price_to_DAI() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 18));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 18));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e18);
         MockMaseerPrice(usdtPip).setPrice(27.34 * 1e6);
 
@@ -76,8 +76,8 @@ contract MaseerOnePriceTest is Test {
     }
 
     function test_properly_converts_CANA_price_to_USDC() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 6));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 6));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e6);
         MockMaseerPrice(usdtPip).setPrice(27.34 * 1e6);
 
@@ -85,8 +85,8 @@ contract MaseerOnePriceTest is Test {
     }
 
     function test_properly_converts_CANA_price_to_GUSD() public {
-        address impl = address(new MaseerPriceLensImpl(usdtPip, 2));
-        MaseerPriceLensImpl thisPip = MaseerPriceLensImpl(address(new MaseerPriceLensProxy(impl)));
+        address impl = address(new MaseerPriceLens(usdtPip, 2));
+        MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
         thisPip.poke(1e2);
         MockMaseerPrice(usdtPip).setPrice(27.3456 * 1e6);
 
@@ -98,7 +98,7 @@ contract MaseerOnePriceTest is Test {
         assertEq(pip.read(), 0);
 
         vm.expectEmit();
-        emit MaseerPriceLensImpl.Poke(30240000, block.timestamp);
+        emit MaseerPriceLens.Poke(30240000, block.timestamp);
         vm.prank(pipBud);
         pip.poke(30240000);
 
@@ -106,7 +106,7 @@ contract MaseerOnePriceTest is Test {
 
         // bob is not authorized to update the price
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLensImpl.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
         pip.poke(1337);
         assertEq(pip.price(), 30240000);
     }
@@ -153,7 +153,7 @@ contract MaseerOnePriceTest is Test {
         assertEq(pip.name(), "CANAUSDT");
 
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLensImpl.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
         pip.file("name", "URHACKED");
 
         assertEq(pip.name(), "CANAUSDT");
@@ -172,7 +172,7 @@ contract MaseerOnePriceTest is Test {
 
         // bob is not authorized to update the price
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(MaseerPriceLensImpl.NotAuthorized.selector, bob));
+        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, bob));
         pip.poke(1337);
         assertEq(pip.price(), 30240000);
 
@@ -191,7 +191,7 @@ contract MaseerOnePriceTest is Test {
             MockMaseerPrice(usdtPip).deny(address(this));
             MockMaseerPrice(usdtPip).diss(address(this));
             
-            vm.expectRevert(abi.encodeWithSelector(MaseerPriceLensImpl.NotAuthorized.selector, address(this)));
+            vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, address(this)));
             pip.poke(_price);
             return;
         }
