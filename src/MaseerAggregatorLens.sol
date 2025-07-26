@@ -204,7 +204,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      */
     function poke() external buds {
         uint256 pipValue = _pip.read();
-        require(pipValue > 0, "MaseerAggregatorLens: invalid pip value");
+        if (pipValue == 0) revert OraclePaused();
 
         uint256 convertedPrice = pipValue * SCALING_FACTOR;
         uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));

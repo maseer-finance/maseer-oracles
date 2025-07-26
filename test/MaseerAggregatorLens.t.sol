@@ -145,7 +145,7 @@ contract MaseerAggregatorLensTest is Test {
 
     function test_poke_reverts_when_pip_zero() public {
         MockMaseerPrice(usdtPip).setPrice(0);
-        vm.expectRevert("MaseerAggregatorLens: invalid pip value");
+        vm.expectRevert(MaseerAggregatorLens.OraclePaused.selector);
         vm.prank(pipBud);
         lens.poke();
     }
