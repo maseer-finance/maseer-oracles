@@ -42,7 +42,7 @@ contract MaseerOnePriceTest is Test {
         MockMaseerPrice(usdtPip).setPrice(1000000);
     }
 
-    // MaseerPriceUSD Tests
+    // MaseerPriceLens Tests
     function test_scales_from_6_to_18_decimals() public {
         address impl = address(new MaseerPriceLens(usdtPip, 18));
         MaseerPriceLens thisPip = MaseerPriceLens(address(new MaseerProxy(impl)));
