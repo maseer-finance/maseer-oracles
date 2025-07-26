@@ -49,8 +49,22 @@ interface AggregatorV3Interface {
         );
 }
 
+/**
+ * @title MaseerAggregatorLens
+ * @notice Chainlink-compatible aggregator that converts 6-decimal CANA/USDT pip prices to 8-decimal CANA/USD format
+ * @dev This contract acts as a passthrough oracle, reading live prices from a Maseer pip and converting them
+ *      to Chainlink AggregatorV3Interface format. Assumes 1 USDT = 1 USD for conversion purposes.
+ *
+ * Key Features:
+ * - Real-time price passthrough (no stale data)
+ * - 6-decimal to 8-decimal conversion via 100x scaling factor
+ * - Full Chainlink AggregatorV3Interface compatibility
+ * - Morpho-compatible oracle adapter
+ * - Access control via pip's wards/bud system
+ */
 contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
+    /// @notice Thrown when the underlying pip returns 0 (oracle is paused)
     error OraclePaused();
 
     Pip private immutable _pip;
@@ -77,17 +91,38 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         _;
     }
 
+    /**
+     * @notice Initializes the aggregator lens with a pip contract
+     * @param pip_ Address of the Maseer pip contract providing CANA/USDT prices
+     * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
+     *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
+     */
     constructor(address pip_) {
         _pip = Pip(pip_);
         require(_pip.decimals() == 6, "MaseerAggregatorLens: pip must have 6 decimals");
-        _setVal(_ROUND_SLOT, bytes32(uint256(1)));
-        _setVal(_UPDATED_SLOT, bytes32(block.timestamp));
     }
 
+    /**
+     * @notice Returns the description/name of this price feed
+     * @return Human-readable description of the feed (e.g., "CANAUSD")
+     * @dev Set via the file() function by authorized users
+     */
     function description() external view override returns (string memory) {
         return _stringSlot(_NAME_SLOT);
     }
 
+    /**
+     * @notice Gets data from a specific round
+     * @param _roundId The round ID to retrieve data for (must be > 0 and <= current round)
+     * @return roundId The round ID
+     * @return answer The stored price answer from when poke() was called (in 8 decimals)
+     * @return startedAt Timestamp when the round started
+     * @return updatedAt Timestamp when the round was last updated
+     * @return answeredInRound The round ID when the answer was computed
+     * @dev Returns stored historical data, NOT live pip prices. Use latestRoundData() for live prices.
+     *      Will revert if _roundId is 0, greater than current round, or if no poke() has been called yet.
+     *      When proxy storage is uninitialized, all queries will revert until first poke().
+     */
     function getRoundData(uint80 _roundId)
         external
         view
@@ -112,6 +147,18 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         );
     }
 
+    /**
+     * @notice Gets the latest round data with live pip prices
+     * @return roundId The current round ID (0 if never poked, increments with each poke)
+     * @return answer Live CANA/USD price in 8 decimals (pip price * 100)
+     * @return startedAt Timestamp of last poke() call (or current time if never poked)
+     * @return updatedAt Same as startedAt
+     * @return answeredInRound Same as roundId
+     * @dev This function returns LIVE prices from the pip, not stored values.
+     *      Converts 6-decimal CANA/USDT to 8-decimal CANA/USD assuming 1 USDT = 1 USD.
+     *      Will revert with OraclePaused() if pip returns 0.
+     *      Works correctly even when proxy storage is uninitialized.
+     */
     function latestRoundData()
         external
         view
@@ -131,12 +178,12 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
         uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
         uint256 lastUpdated = _uint256Slot(_UPDATED_SLOT);
-        
-        // If no update timestamp exists, use current block timestamp
+
+        // If no poke() has been called yet, use current block timestamp
         if (lastUpdated == 0) {
             lastUpdated = block.timestamp;
         }
-        
+
         return (
             currentRoundId,
             int256(convertedPrice),
@@ -146,12 +193,22 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         );
     }
 
+    /**
+     * @notice Updates the stored price and increments the round counter
+     * @dev Can only be called by addresses authorized in the pip's bud mapping.
+     *      This function is optional since latestRoundData() returns live prices,
+     *      but useful for creating price checkpoints and updating round metadata.
+     *      Will revert if pip returns 0 (paused state).
+     *      On first call, initializes round from 0 to 1.
+     * @custom:emits Poke event with the stored price, timestamp, and new round ID
+     */
     function poke() external buds {
         uint256 pipValue = _pip.read();
         require(pipValue > 0, "MaseerAggregatorLens: invalid pip value");
 
         uint256 convertedPrice = pipValue * SCALING_FACTOR;
-        uint80 newRound = uint80(_uint256Slot(_ROUND_SLOT)) + 1;
+        uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
+        uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
         _setVal(_ANSWER_SLOT, bytes32(convertedPrice));
         _setVal(_ROUND_SLOT, bytes32(uint256(newRound)));
@@ -160,32 +217,73 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         emit Poke(int256(convertedPrice), block.timestamp, newRound);
     }
 
+    /**
+     * @notice Administrative function to configure oracle parameters
+     * @param what The parameter name to set (currently only "name" is supported)
+     * @param data The value to set, as bytes32
+     * @dev Can only be called by addresses authorized in the pip's wards mapping.
+     *      Use this to set the oracle description/name (e.g., "CANAUSD").
+     * @custom:emits File event when a parameter is successfully updated
+     */
     function file(bytes32 what, bytes32 data) external lensAuth {
         if      (what == "name")     _setVal(_NAME_SLOT, _b32toString(data));
         else    revert UnrecognizedParam(data);
         emit    File(what, data);
     }
 
+    /**
+     * @notice Checks if an address has administrative privileges
+     * @param usr The address to check
+     * @return 1 if the address is authorized, 0 otherwise
+     * @dev Delegates to the pip's wards mapping. Authorized addresses can call file().
+     */
     function lensWards(address usr) external view returns (uint256) {
         return _pip.wards(usr);
     }
 
+    /**
+     * @notice Checks if an address has price update privileges
+     * @param usr The address to check
+     * @return 1 if the address is authorized, 0 otherwise
+     * @dev Delegates to the pip's bud mapping. Authorized addresses can call poke().
+     */
     function bud(address usr) external view returns (uint256) {
         return _pip.bud(usr);
     }
 
+    /**
+     * @notice Returns the address of the underlying pip contract
+     * @return Address of the Maseer pip providing CANA/USDT prices
+     */
     function pip() external view returns (address) {
         return address(_pip);
     }
 
+    /**
+     * @notice Checks if the oracle is currently paused
+     * @return true if the pip is returning 0 (paused), false otherwise
+     * @dev When paused, currentAnswer() and latestRoundData() will revert with OraclePaused()
+     */
     function paused() external view returns (bool) {
         return _pip.read() == 0;
     }
 
+    /**
+     * @notice Returns the current round number
+     * @return The current round ID, incremented each time poke() is called
+     * @dev Round starts at 0 when proxy storage is uninitialized, becomes 1 after first poke(), etc.
+     */
     function currentRound() external view returns (uint80) {
         return uint80(_uint256Slot(_ROUND_SLOT));
     }
 
+    /**
+     * @notice Gets the current live price from the pip
+     * @return Live CANA/USD price in 8 decimals
+     * @dev Convenience function that reads live pip price and applies 100x scaling.
+     *      Equivalent to calling latestRoundData() and extracting the answer.
+     *      Will revert with OraclePaused() if pip returns 0.
+     */
     function currentAnswer() external view returns (int256) {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();

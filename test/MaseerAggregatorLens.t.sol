@@ -79,22 +79,21 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     // latestRoundData Tests
-    function test_latestRoundData_returns_correct_data() public {
-        // Need to initialize the proxy storage first
-        vm.prank(pipBud);
-        lens.poke();
-
+    function test_latestRoundData_returns_correct_data() public view {
+        // Should work even with uninitialized storage (round 0)
         (
             uint80 roundId,
             int256 answer,
-            ,
-            ,
+            uint256 startedAt,
+            uint256 updatedAt,
             uint80 answeredInRound
         ) = lens.latestRoundData();
 
-        assertEq(roundId, 1);
-        assertEq(answer, 100000000); // 1.0 in 8 decimals
-        assertEq(answeredInRound, 1);
+        assertEq(roundId, 0); // Uninitialized storage
+        assertEq(answer, 100000000); // 1.0 in 8 decimals (live price)
+        assertEq(startedAt, block.timestamp); // Uses current timestamp when uninitialized
+        assertEq(updatedAt, block.timestamp);
+        assertEq(answeredInRound, 0);
     }
 
     function test_latestRoundData_reverts_when_paused() public {
