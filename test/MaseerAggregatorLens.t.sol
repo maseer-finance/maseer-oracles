@@ -87,8 +87,8 @@ contract MaseerAggregatorLensTest is Test {
         (
             uint80 roundId,
             int256 answer,
-            uint256 startedAt,
-            uint256 updatedAt,
+            ,
+            ,
             uint80 answeredInRound
         ) = lens.latestRoundData();
 
@@ -221,12 +221,12 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     // Access Control Tests
-    function test_lensWards() public {
+    function test_lensWards() public view {
         assertEq(lens.lensWards(pipAuth), 1);
         assertEq(lens.lensWards(alice), 0);
     }
 
-    function test_bud() public {
+    function test_bud() public view {
         assertEq(lens.bud(pipBud), 1);
         assertEq(lens.bud(alice), 0);
     }
@@ -239,7 +239,168 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(lens.paused(), true);
     }
 
-    function test_description_default() public {
+    function test_description_default() public view {
         assertEq(lens.description(), "");
+    }
+
+    // Visual Confirmation Test for CANAUSD
+    function test_CANAUSD_price_conversion_visual() public {
+        // Set oracle name to CANAUSD
+        vm.prank(pipAuth);
+        lens.file("name", bytes32("CANAUSD"));
+
+        // Test various CANA/USDT prices in 6 decimals (pip uses 6 decimals to match USDT)
+        // We assume 1 USDT == 1 USD for our aggregator
+        uint256[] memory testPrices = new uint256[](5);
+        testPrices[0] = 750000;   // 0.75 CANA per USDT
+        testPrices[1] = 1000000;  // 1.00 CANA per USDT (parity)
+        testPrices[2] = 1350000;  // 1.35 CANA per USDT
+        testPrices[3] = 1250000;  // 1.25 CANA per USDT
+        testPrices[4] = 500000;   // 0.50 CANA per USDT
+
+        console2.log("=== CANAUSD Oracle Price Conversion Test ===");
+        console2.log("Oracle Name:", lens.description());
+        console2.log("Source: CANA/USDT pip (6 decimals) -> CANA/USD aggregator (8 decimals)");
+        console2.log("");
+
+        for (uint i = 0; i < testPrices.length; i++) {
+            MockMaseerPrice(usdtPip).setPrice(testPrices[i]);
+
+            // Get pip data
+            uint256 pipPrice = MockMaseerPrice(usdtPip).read();
+
+            // Get aggregator data
+            int256 aggregatorPrice = lens.currentAnswer();
+
+            console2.log("--- Test Case", i + 1, "---");
+            console2.log("Pip Price (6 decimals):", pipPrice);
+            console2.log("Pip = CANA", pipPrice, "/ 1000000");
+            console2.log("Aggregator Price (8 decimals):", uint256(aggregatorPrice));
+            console2.log("Aggregator = CANA", uint256(aggregatorPrice), "/ 100000000");
+            console2.log("Conversion Factor: x100 (6->8 decimals)");
+            console2.log("Validation: pip * 100 =", pipPrice * 100);
+            console2.log("Validation: aggregator =", uint256(aggregatorPrice));
+            console2.log("");
+
+            // Verify conversion is correct
+            assertEq(uint256(aggregatorPrice), pipPrice * 100);
+        }
+
+        console2.log("=== All CANAUSD conversions verified ===");
+    }
+
+    // Fuzz Tests
+    function testFuzz_currentAnswer_decimal_conversion(uint256 price) public {
+        price = bound(price, 1, type(uint256).max / 100); // Avoid overflow
+
+        MockMaseerPrice(usdtPip).setPrice(price);
+        int256 expected = int256(price * 100); // 6 to 8 decimals conversion
+
+        assertEq(lens.currentAnswer(), expected);
+    }
+
+    function testFuzz_latestRoundData_consistent_with_currentAnswer(uint256 price) public {
+        price = bound(price, 1, type(uint256).max / 100);
+
+        MockMaseerPrice(usdtPip).setPrice(price);
+
+        vm.prank(pipBud);
+        lens.poke();
+
+        int256 currentAnswer = lens.currentAnswer();
+        (, int256 latestAnswer, , , ) = lens.latestRoundData();
+
+        assertEq(currentAnswer, latestAnswer);
+    }
+
+    function testFuzz_poke_increments_rounds(uint8 numPokes) public {
+        numPokes = uint8(bound(numPokes, 1, 50)); // Reasonable number of pokes
+
+        vm.startPrank(pipBud);
+
+        for (uint8 i = 0; i < numPokes; i++) {
+            lens.poke();
+        }
+
+        vm.stopPrank();
+
+        assertEq(lens.currentRound(), numPokes);
+    }
+
+    function testFuzz_price_scaling_precision(uint256 price) public {
+        // Test precision at different price ranges
+        price = bound(price, 1, 1e12); // Up to 1M tokens in 6 decimals
+
+        MockMaseerPrice(usdtPip).setPrice(price);
+
+        int256 result = lens.currentAnswer();
+
+        // Should always be exactly price * 100
+        assertEq(result, int256(price * 100));
+
+        // Should never be zero for non-zero input
+        assertTrue(result > 0);
+    }
+
+    function testFuzz_getRoundData_valid_rounds(uint8 numRounds, uint8 queryRound) public {
+        numRounds = uint8(bound(numRounds, 1, 10));
+        queryRound = uint8(bound(queryRound, 1, numRounds));
+
+        vm.startPrank(pipBud);
+
+        for (uint8 i = 0; i < numRounds; i++) {
+            lens.poke();
+        }
+
+        vm.stopPrank();
+
+        (uint80 roundId, , , , uint80 answeredInRound) = lens.getRoundData(queryRound);
+
+        assertEq(roundId, queryRound);
+        assertEq(answeredInRound, queryRound);
+    }
+
+    function testFuzz_access_control_unauthorized(address unauthorizedUser) public {
+        vm.assume(unauthorizedUser != pipAuth);
+        vm.assume(unauthorizedUser != pipBud);
+        vm.assume(unauthorizedUser != address(0));
+
+        // Test poke access control
+        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorizedUser));
+        vm.prank(unauthorizedUser);
+        lens.poke();
+
+        // Test file access control
+        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorizedUser));
+        vm.prank(unauthorizedUser);
+        lens.file("name", bytes32("TEST"));
+    }
+
+    function testFuzz_large_price_values(uint256 price) public {
+        // Test with large but realistic prices for 6-decimal feeds
+        // Upper bound ensures price * 100 doesn't overflow int256
+        price = bound(price, 1e12, uint256(type(int256).max) / 100); // 1M to safe int256 range
+
+        MockMaseerPrice(usdtPip).setPrice(price);
+
+        // Should not revert on large values
+        int256 result = lens.currentAnswer();
+        assertTrue(result > 0);
+        assertEq(result, int256(price * 100));
+    }
+
+    function testFuzz_timestamp_consistency(uint256 timeWarp) public {
+        timeWarp = bound(timeWarp, 1, 365 days);
+
+        vm.warp(timeWarp);
+
+        vm.prank(pipBud);
+        lens.poke();
+
+        (, , uint256 startedAt, uint256 updatedAt, ) = lens.latestRoundData();
+
+        assertEq(startedAt, timeWarp);
+        assertEq(updatedAt, timeWarp);
+        assertEq(startedAt, updatedAt);
     }
 }
