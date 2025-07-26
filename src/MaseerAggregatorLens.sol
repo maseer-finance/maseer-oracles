@@ -66,6 +66,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /// @notice Thrown when the underlying pip returns 0 (oracle is paused)
     error OraclePaused();
+    
+    /// @notice Thrown when the pip doesn't have the required 6 decimals
+    error InvalidDecimals();
 
     Pip private immutable _pip;
 
@@ -99,7 +102,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      */
     constructor(address pip_) {
         _pip = Pip(pip_);
-        require(_pip.decimals() == 6, "MaseerAggregatorLens: pip must have 6 decimals");
+        if (_pip.decimals() != 6) revert InvalidDecimals();
     }
 
     /**

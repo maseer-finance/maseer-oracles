@@ -54,7 +54,7 @@ contract MaseerAggregatorLensTest is Test {
 
     function test_constructor_reverts_wrong_decimals() public {
         MockMaseerPrice(usdtPip).setDecimals(18);
-        vm.expectRevert("MaseerAggregatorLens: pip must have 6 decimals");
+        vm.expectRevert(MaseerAggregatorLens.InvalidDecimals.selector);
         new MaseerAggregatorLens(usdtPip);
     }
 
