@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity ^0.8.13;
+
+import {Script, console} from "forge-std/Script.sol";
+import {MaseerAggregatorLens} from "../src/MaseerAggregatorLens.sol";
+import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
+
+contract MaseerAggregatorLensScript is Script {
+
+    address public constant AUTH = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
+
+    address public pip;
+    address public DEPLOYER;
+    address public lensAddress;
+
+    function setUp(address pip_) public {
+        pip = pip_;
+    }
+
+    function run() public {
+        vm.startBroadcast();
+
+        DEPLOYER = tx.origin;
+        console.log("Deployer address: ", DEPLOYER);
+
+        _deployLens();
+
+        vm.stopBroadcast();
+    }
+
+    function _deployLens() internal {
+        console.log("========= Deploying MaseerAggregatorLens =========");
+        console.log();
+        console.log("Pip:       ", pip);
+        console.log("Target:    CANAUSD (6 -> 8 decimals)");
+        console.log();
+
+        // Deploy implementation
+        address impl = address(new MaseerAggregatorLens(pip));
+        console.log("Lens Impl  ", address(impl));
+        
+        // Deploy proxy
+        address lens = address(new MaseerProxy(impl));
+        console.log("Lens Proxy ", address(lens));
+        
+        // Set oracle name to CANAUSD
+        MaseerAggregatorLens(lens).file("name", _stringToBytes32("CANAUSD"));
+
+        // Set up lens auth to AUTH
+        MaseerAggregatorLens(lens).rely(AUTH);
+        
+        // Set up Proxy auth to AUTH
+        MaseerProxy(lens).relyProxy(AUTH);
+        // DEPLOYER should not have access to the proxy
+        MaseerProxy(lens).denyProxy(DEPLOYER);
+        // This implementation does not use traditional auth so we need to deny the deployer
+        MaseerAggregatorLens(lens).deny(DEPLOYER);
+
+        lensAddress = lens;
+
+        console.log();
+        console.log("********* Deployed MaseerAggregatorLens *********");
+        console.log("Proxy Address:  ", lens);
+        console.log("Oracle Name:    CANAUSD");
+        console.log("Decimals:       8 (Chainlink standard)");
+        console.log("Source:         CANA/USDT (6 decimals) -> CANA/USD (8 decimals)");
+        console.log("Assumption:     1 USDT = 1 USD");
+        console.log();
+    }
+
+    function _stringToBytes32(string memory s) internal pure returns (bytes32) {
+        return bytes32(bytes(s));
+    }
+
+    function getLensAddress() external view returns (address) {
+        return lensAddress;
+    }
+}
