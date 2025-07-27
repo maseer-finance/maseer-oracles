@@ -501,18 +501,18 @@ contract MorphoCompatibilityTest is Test {
 
         // Live oracle and pip addresses
         address usdsUsdOracle = 0xfF30586cD0F29eD462364C7e81375FC0C71219b1; // USDS/USD Chainlink
-        address realCanaPip = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7; // Real CANA/USDT pip
-        address usdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D; // USDT/USD Chainlink
+        address canaUsdtPip = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7; // Real CANA/USDT pip
+        address liveUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D; // USDT/USD Chainlink
 
         // Create CANA/USD aggregator with REAL pip data
-        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(realCanaPip, usdtUsdOracle);
+        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(canaUsdtPip, liveUsdtUsdOracle);
         console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
-        console2.log("Real CANA/USDT Pip:", realCanaPip);
-        console2.log("USDT/USD Oracle:", usdtUsdOracle);
+        console2.log("Real CANA/USDT Pip:", canaUsdtPip);
+        console2.log("USDT/USD Oracle:", liveUsdtUsdOracle);
         console2.log("USDS/USD Oracle:", usdsUsdOracle);
 
         // Test basic CANA/USD functionality
-        _testRealAggregatorFunctionality(realCanaUsdAggregator, realCanaPip, usdtUsdOracle);
+        _testRealAggregatorFunctionality(realCanaUsdAggregator, canaUsdtPip, liveUsdtUsdOracle);
 
         // Test CANA/USDS calculations
         _testCanaUsdsCalculations(usdsUsdOracle, realCanaUsdAggregator);
