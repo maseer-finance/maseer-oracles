@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import {Test, console2} from "forge-std/Test.sol";
 
-import {MaseerAggregatorLens} from "../src/MaseerAggregatorLens.sol";
+import {MaseerAggregatorLens, AggregatorV3Interface} from "../src/MaseerAggregatorLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
 import {ChainlinkAggregatorMock} from "./mocks/ChainlinkAggregatorMock.sol";
 import {IMorphoChainlinkFactory, IMorphoChainlinkOracle} from "./interfaces/IMorphoChainlinkFactory.sol";
@@ -265,5 +265,183 @@ contract MorphoCompatibilityTest is Test {
         console2.log("OK getRoundData() - callable");
 
         console2.log("OK Complete AggregatorV3Interface implementation verified");
+    }
+
+    function testFuzz_price_scaling_accuracy(uint256 canaUsdtPrice) public {
+        // Bound to reasonable CANA/USDT price range (0.01 to 1000 CANA per USDT)
+        vm.assume(canaUsdtPrice >= 10000 && canaUsdtPrice <= 1000000000);
+
+        pip.setPrice(canaUsdtPrice);
+        usdtUsdOracle.setAnswer(100000000); // 1.0 USD
+
+        int256 result = aggregator.currentAnswer();
+
+        // Should always be positive
+        assertTrue(result > 0, "Price should be positive");
+
+        // Verify 6→8 decimal conversion: result should be canaUsdtPrice * 100
+        uint256 expectedPrice = canaUsdtPrice * 100;
+        assertEq(uint256(result), expectedPrice, "Price scaling should convert 6 to 8 decimals");
+
+        // Verify consistency between currentAnswer() and latestRoundData()
+        (, int256 latestPrice, , , ) = aggregator.latestRoundData();
+        assertEq(result, latestPrice, "currentAnswer() and latestRoundData() should match");
+    }
+
+    function testFuzz_usdt_usd_price_variations(uint256 canaUsdtPrice, int256 usdtUsdPrice) public {
+        // Bound CANA/USDT to reasonable range
+        canaUsdtPrice = bound(canaUsdtPrice, 100000, 10000000); // 0.1 to 10 CANA/USDT
+        // Bound USDT/USD to realistic range (0.5 to 1.5 USD)
+        usdtUsdPrice = int256(bound(uint256(usdtUsdPrice), 50000000, 150000000));
+
+        pip.setPrice(canaUsdtPrice);
+        usdtUsdOracle.setAnswer(usdtUsdPrice);
+
+        int256 result = aggregator.currentAnswer();
+        assertTrue(result > 0, "Price should be positive");
+
+        // Calculate expected price: (canaUsdtPrice * 100 * usdtUsdPrice) / 1e8
+        uint256 expectedPrice = (canaUsdtPrice * 100 * uint256(usdtUsdPrice)) / 1e8;
+        assertEq(uint256(result), expectedPrice, "USDT/USD conversion should be applied correctly");
+
+        // Verify result is reasonable relative to inputs
+        uint256 resultUint = uint256(result);
+        uint256 canaUsdtIn8Decimals = canaUsdtPrice * 100;
+
+        // Result should be within reasonable bounds of the CANA/USDT price
+        assertTrue(resultUint >= canaUsdtIn8Decimals / 2, "Result should not be less than half CANA/USDT");
+        assertTrue(resultUint <= canaUsdtIn8Decimals * 3 / 2, "Result should not be more than 1.5x CANA/USDT");
+    }
+
+    function testFuzz_round_data_consistency(uint256 price1, uint256 price2) public {
+        // Bound to reasonable price ranges
+        price1 = bound(price1, 100000, 10000000);
+        price2 = bound(price2, 100000, 10000000);
+
+        // Test that round data stays consistent as prices change
+        pip.setPrice(price1);
+        (uint80 roundId1, int256 answer1, uint256 startedAt1, uint256 updatedAt1, uint80 answeredInRound1) = aggregator.latestRoundData();
+
+        pip.setPrice(price2);
+        (uint80 roundId2, int256 answer2, uint256 startedAt2, uint256 updatedAt2, uint80 answeredInRound2) = aggregator.latestRoundData();
+
+        // Round IDs should be consistent (they don't auto-increment without poke())
+        assertEq(roundId1, roundId2, "Round ID should not change without poke()");
+
+        // Answered in round should match round ID
+        assertEq(roundId1, answeredInRound1, "answeredInRound should match roundId");
+        assertEq(roundId2, answeredInRound2, "answeredInRound should match roundId");
+
+        // Prices should reflect current pip values (live pricing)
+        assertEq(uint256(answer1), price1 * 100, "Answer should reflect current pip price");
+        assertEq(uint256(answer2), price2 * 100, "Answer should reflect current pip price");
+
+        // Timestamps should be consistent (no auto-update without poke())
+        assertEq(startedAt1, startedAt2, "Timestamp should not change without poke()");
+        assertEq(updatedAt1, updatedAt2, "Timestamp should not change without poke()");
+    }
+
+    function testFuzz_edge_case_prices(uint256 price) public {
+        // Test extreme but safe price ranges
+        vm.assume(price >= 1 && price <= type(uint256).max / 1e12); // Prevent overflow in conversion
+
+        pip.setPrice(price);
+        usdtUsdOracle.setAnswer(100000000); // 1.0 USD
+
+        if (price == 0) {
+            // Price of 0 should trigger OraclePaused error
+            vm.expectRevert(MaseerAggregatorLens.OraclePaused.selector);
+            aggregator.currentAnswer();
+        } else {
+            // Non-zero prices should work
+            int256 result = aggregator.currentAnswer();
+            assertTrue(result >= 0, "Should return non-negative price");
+
+            // For very small prices, result might be 0 due to precision loss
+            if (price >= 100) {
+                assertTrue(result > 0, "Should return positive price for reasonable inputs");
+
+                // Verify scaling is correct
+                uint256 expectedPrice = price * 100;
+                assertEq(uint256(result), expectedPrice, "Scaling should be correct even for edge cases");
+            }
+
+            // Verify no overflow occurred
+            assertTrue(uint256(result) <= type(uint256).max / 1e6, "Result should not cause downstream overflow");
+        }
+    }
+    
+    function testFuzz_live_price_scaling_accuracy(uint256 canaUsdtPrice) public onlyFork {
+        // Bound to reasonable CANA/USDT price range (0.01 to 1000 CANA per USDT)
+        canaUsdtPrice = bound(canaUsdtPrice, 10000, 1000000000);
+        
+        // Deploy aggregator with REAL USDT/USD oracle
+        address realUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
+        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle);
+        
+        pip.setPrice(canaUsdtPrice);
+        
+        // Get live USDT/USD price
+        AggregatorV3Interface usdtOracle = AggregatorV3Interface(realUsdtUsdOracle);
+        (, int256 liveUsdtUsdPrice, , , ) = usdtOracle.latestRoundData();
+        uint8 usdtUsdDecimals = usdtOracle.decimals();
+        
+        int256 result = liveAggregator.currentAnswer();
+        
+        // Should always be positive
+        assertTrue(result > 0, "Price should be positive with live oracle");
+        
+        // Calculate expected price using live USDT/USD rate
+        uint256 expectedPrice = (canaUsdtPrice * uint256(liveUsdtUsdPrice) * 100) / (10 ** usdtUsdDecimals);
+        assertEq(uint256(result), expectedPrice, "Price conversion should use live USDT/USD rate");
+        
+        // Verify result is reasonable relative to CANA/USDT input
+        uint256 resultUint = uint256(result);
+        uint256 canaUsdtIn8Decimals = canaUsdtPrice * 100;
+        
+        // Allow for realistic USDT price variation (0.5 to 1.5 USD)
+        assertTrue(resultUint >= canaUsdtIn8Decimals / 2, "Result should not be less than half CANA/USDT");
+        assertTrue(resultUint <= canaUsdtIn8Decimals * 3 / 2, "Result should not be more than 1.5x CANA/USDT");
+        
+        // Verify consistency between methods
+        (, int256 latestPrice, , , ) = liveAggregator.latestRoundData();
+        assertEq(result, latestPrice, "currentAnswer() and latestRoundData() should match with live oracle");
+    }
+    
+    function testFuzz_live_oracle_robustness(uint256 price1, uint256 price2) public onlyFork {
+        // Bound to different price ranges to test robustness
+        price1 = bound(price1, 50000, 5000000);    // 0.05 to 5 CANA/USDT
+        price2 = bound(price2, 1000000, 50000000); // 1 to 50 CANA/USDT
+        
+        // Deploy aggregator with REAL USDT/USD oracle
+        address realUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
+        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle);
+        
+        // Test first price
+        pip.setPrice(price1);
+        int256 result1 = liveAggregator.currentAnswer();
+        assertTrue(result1 > 0, "Should handle diverse price ranges with live oracle");
+        
+        // Test second price
+        pip.setPrice(price2);
+        int256 result2 = liveAggregator.currentAnswer();
+        assertTrue(result2 > 0, "Should handle diverse price ranges with live oracle");
+        
+        // Verify results scale appropriately
+        if (price2 > price1) {
+            assertTrue(result2 > result1, "Higher pip price should yield higher USD price");
+        } else {
+            assertTrue(result1 > result2, "Lower pip price should yield lower USD price");
+        }
+        
+        // Test that oracle properties remain consistent
+        assertEq(liveAggregator.decimals(), 8, "Decimals should remain constant");
+        assertEq(liveAggregator.usdtUsdOracle(), realUsdtUsdOracle, "Oracle address should remain constant");
+        
+        // Verify timestamps are reasonable
+        (, , uint256 startedAt, uint256 updatedAt, ) = liveAggregator.latestRoundData();
+        if (updatedAt > 0) { // If poke() was called
+            assertTrue(block.timestamp >= updatedAt, "Timestamp should not be in future");
+        }
     }
 }
