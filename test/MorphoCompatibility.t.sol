@@ -17,6 +17,14 @@ contract MorphoCompatibilityTest is Test {
     
     bool public hasFork = false;
     
+    modifier onlyFork() {
+        if (!hasFork) {
+            console2.log("SKIPPED: ETH_RPC_URL not set - cannot test with mainnet fork");
+            return;
+        }
+        _;
+    }
+    
     // Mock addresses for testing
     address constant MOCK_VAULT = address(0x1);
     address constant MOCK_BASE_FEED_ONE = address(0x2);
@@ -72,14 +80,8 @@ contract MorphoCompatibilityTest is Test {
         console2.log("OK Aggregator implements AggregatorV3Interface correctly");
     }
     
-    function test_real_morpho_factory_deployment() public {
+    function test_real_morpho_factory_deployment() public onlyFork {
         console2.log("=== Testing Real Morpho Factory Deployment ===");
-        
-        // Skip this test if no fork is available
-        if (!hasFork) {
-            console2.log("SKIPPED: ETH_RPC_URL not set - cannot test with real Morpho factory");
-            return;
-        }
         
         // Use real Morpho factory on mainnet fork
         IMorphoChainlinkFactory factory = IMorphoChainlinkFactory(MORPHO_FACTORY);

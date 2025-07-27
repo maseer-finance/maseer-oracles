@@ -1,3 +1,4 @@
 forge-std/=lib/forge-std/src/
 maseer-one/=lib/maseer-one/src/
 @morpho-blue-oracles/=lib/morpho-blue-oracles/src/
+prb-math/=lib/prb-math/

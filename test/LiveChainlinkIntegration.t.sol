@@ -14,6 +14,14 @@ contract LiveChainlinkIntegrationTest is Test {
     MockMaseerPrice public pip;
     bool public hasFork = false;
     
+    modifier onlyFork() {
+        if (!hasFork) {
+            console2.log("Skipping test - no mainnet fork available");
+            return;
+        }
+        _;
+    }
+    
     function setUp() public {
         // Try to fork mainnet if ETH_RPC_URL is available
         try vm.envString("ETH_RPC_URL") returns (string memory rpcUrl) {
@@ -40,11 +48,7 @@ contract LiveChainlinkIntegrationTest is Test {
         }
     }
     
-    function test_live_usdt_usd_oracle_integration() public {
-        if (!hasFork) {
-            console2.log("Skipping test - no mainnet fork available");
-            return;
-        }
+    function test_live_usdt_usd_oracle_integration() public onlyFork {
         
         console2.log("=== Live Chainlink USDT/USD Oracle Integration Test ===");
         
@@ -93,11 +97,7 @@ contract LiveChainlinkIntegrationTest is Test {
         console2.log("\n=== Live Integration Test Complete ===");
     }
     
-    function test_live_oracle_properties() public {
-        if (!hasFork) {
-            console2.log("Skipping test - no mainnet fork available");
-            return;
-        }
+    function test_live_oracle_properties() public onlyFork {
         
         // Verify oracle properties
         assertEq(lens.usdtUsdOracle(), USDT_USD_ORACLE);
@@ -117,11 +117,7 @@ contract LiveChainlinkIntegrationTest is Test {
         console2.log("Age (seconds):", block.timestamp - updatedAt);
     }
     
-    function test_live_oracle_error_handling() public {
-        if (!hasFork) {
-            console2.log("Skipping test - no mainnet fork available");
-            return;
-        }
+    function test_live_oracle_error_handling() public onlyFork {
         
         // Test that our lens properly handles the live oracle
         pip.setPrice(1000000); // 1.0 CANA/USDT

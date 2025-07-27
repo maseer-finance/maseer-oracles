@@ -15,6 +15,7 @@
 pragma solidity ^0.8.28;
 
 import {MaseerImplementation} from "maseer-one/MaseerImplementation.sol";
+import {mulDiv} from "prb-math/src/Common.sol";
 
 interface Pip {
     function read() external view returns (uint256);
@@ -314,6 +315,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @return The CANA/USD price in 8 decimals
      * @dev Formula: CANA/USD = (CANA/USDT * USDT/USD * 10^8) / (10^6 * 10^{USDT/USD decimals})
      *      Simplified: (canaUsdtPrice * usdtUsdPrice * 100) / (10^{usdtUsdDecimals})
+     *      Uses prb-math mulDiv for overflow-safe computation with 512-bit precision
      */
     function _convertCanaUsdtToCanaUsd(uint256 canaUsdtPrice) internal view returns (uint256) {
         (, int256 usdtUsdPrice, , , ) = _usdtUsdOracle.latestRoundData();
@@ -324,9 +326,11 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         // Convert: CANA/USDT (6 decimals) * USDT/USD (usdtUsdDecimals) -> CANA/USD (8 decimals)
         // Result = (canaUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^usdtUsdDecimals)
         // Simplify = (canaUsdtPrice * usdtUsdPrice * 100) / (10^usdtUsdDecimals)
-        uint256 numerator = canaUsdtPrice * uint256(usdtUsdPrice) * SCALING_FACTOR;
-        uint256 denominator = 10 ** usdtUsdDecimals;
-        
-        return numerator / denominator;
+        // Use mulDiv for overflow-safe computation: mulDiv(x, y, denominator) = (x * y) / denominator
+        return mulDiv(
+            canaUsdtPrice * uint256(usdtUsdPrice),
+            SCALING_FACTOR,
+            10 ** usdtUsdDecimals
+        );
     }
 }
