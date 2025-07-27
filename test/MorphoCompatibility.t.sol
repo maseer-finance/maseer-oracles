@@ -495,4 +495,73 @@ contract MorphoCompatibilityTest is Test {
         console2.log("OK Ready for Morpho ETH/CANA market deployment");
         console2.log("OK Expected ETH/CANA exchange rate:", ethCanaRate);
     }
+
+    function test_canausds_morpho_adapter() public onlyFork {
+        console2.log("=== CANA/USDS Morpho Adapter Test with Real Data ===");
+
+        // Live oracle and pip addresses
+        address usdsUsdOracle = 0xfF30586cD0F29eD462364C7e81375FC0C71219b1; // USDS/USD Chainlink
+        address realCanaPip = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7; // Real CANA/USDT pip
+        address usdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D; // USDT/USD Chainlink
+
+        // Create CANA/USD aggregator with REAL pip data
+        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(realCanaPip, usdtUsdOracle);
+        console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
+        console2.log("Real CANA/USDT Pip:", realCanaPip);
+        console2.log("USDT/USD Oracle:", usdtUsdOracle);
+        console2.log("USDS/USD Oracle:", usdsUsdOracle);
+
+        // Test basic CANA/USD functionality
+        _testRealAggregatorFunctionality(realCanaUsdAggregator, realCanaPip, usdtUsdOracle);
+
+        // Test CANA/USDS calculations
+        _testCanaUsdsCalculations(usdsUsdOracle, realCanaUsdAggregator);
+
+        console2.log("SUCCESS: Real CANA/USDS aggregator functionality verified!");
+        console2.log("Oracles are production-ready for Morpho CANA/USDS markets!");
+    }
+
+    function _testCanaUsdsCalculations(address usdsUsdOracle, MaseerAggregatorLens canaUsdAggregator) internal {
+        console2.log("=== CANA/USDS Price Calculation ===");
+
+        AggregatorV3Interface usdsFeed = AggregatorV3Interface(usdsUsdOracle);
+        (, int256 usdsPrice, , , ) = usdsFeed.latestRoundData();
+        int256 canaPrice = canaUsdAggregator.currentAnswer();
+
+        console2.log("USDS/USD Price:", uint256(usdsPrice));
+        console2.log("CANA/USD Price:", uint256(canaPrice));
+
+        // Calculate CANA/USDS rate: CANA/USD ÷ USDS/USD
+        uint256 canaUsdsRate = (uint256(canaPrice) * 10**8) / uint256(usdsPrice);
+        console2.log("Calculated CANA/USDS Price (8 decimals):", canaUsdsRate);
+
+        // Display interpretations
+        console2.log("=== Live Price Interpretations ===");
+        console2.log("1 USDS =", uint256(usdsPrice) / 1e8, "USD");
+        console2.log("1 CANA =", uint256(canaPrice) / 1e8, "USD");
+        console2.log("1 CANA =", canaUsdsRate / 1e8, "USDS");
+
+        // Sanity checks
+        assertTrue(usdsPrice > 0, "USDS/USD price should be positive");
+        assertTrue(canaPrice > 0, "CANA/USD price should be positive");
+        assertTrue(canaUsdsRate > 0, "CANA/USDS price should be positive");
+
+        // USDS should be close to $1, so CANA/USDS should be close to CANA/USD
+        uint256 priceDiff = canaUsdsRate > uint256(canaPrice) ?
+            canaUsdsRate - uint256(canaPrice) :
+            uint256(canaPrice) - canaUsdsRate;
+        uint256 maxDiff = uint256(canaPrice) / 10; // 10% difference allowed
+        assertTrue(priceDiff <= maxDiff, "CANA/USDS should be close to CANA/USD if USDS is near $1");
+
+        // Test Morpho compatibility
+        console2.log("=== Morpho Oracle Compatibility Verification ===");
+        assertEq(usdsFeed.decimals(), 8, "USDS/USD should use 8 decimals");
+        assertEq(canaUsdAggregator.decimals(), 8, "CANA/USD should use 8 decimals");
+
+        console2.log("OK USDS/USD Oracle (Chainlink):", usdsUsdOracle);
+        console2.log("OK CANA/USD Oracle (MaseerAggregatorLens):", address(canaUsdAggregator));
+        console2.log("OK Both implement AggregatorV3Interface with 8 decimals");
+        console2.log("OK Ready for Morpho CANA/USDS market deployment");
+        console2.log("OK Expected CANA/USDS exchange rate:", canaUsdsRate);
+    }
 }
