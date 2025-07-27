@@ -5,12 +5,14 @@ import {Test, console2} from "forge-std/Test.sol";
 
 import {MaseerAggregatorLens} from "../src/MaseerAggregatorLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
+import {ChainlinkAggregatorMock} from "./mocks/ChainlinkAggregatorMock.sol";
 import {IMorphoChainlinkFactory, IMorphoChainlinkOracle} from "./interfaces/IMorphoChainlinkFactory.sol";
 
 contract MorphoCompatibilityTest is Test {
     
     MaseerAggregatorLens public aggregator;
     MockMaseerPrice public pip;
+    ChainlinkAggregatorMock public usdtUsdOracle;
     address public constant MORPHO_FACTORY = 0x3A7bB36Ee3f3eE32A60e9f2b33c1e5f2E83ad766; // Mainnet factory address
     
     bool public hasFork = false;
@@ -41,8 +43,12 @@ contract MorphoCompatibilityTest is Test {
         pip.setDecimals(6);
         pip.setPrice(1000000); // 1.0 CANA per USDT
         
+        // Deploy mock USDT/USD oracle
+        usdtUsdOracle = new ChainlinkAggregatorMock(8);
+        usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
+        
         // Deploy our aggregator
-        aggregator = new MaseerAggregatorLens(address(pip));
+        aggregator = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle));
     }
     
     function test_aggregator_works_as_chainlink_feed() public {

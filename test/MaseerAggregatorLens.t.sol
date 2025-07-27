@@ -5,6 +5,7 @@ import {Test, console2} from "forge-std/Test.sol";
 
 import {MaseerAggregatorLens, MaseerImplementation} from "../src/MaseerAggregatorLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
+import {ChainlinkAggregatorMock} from "./mocks/ChainlinkAggregatorMock.sol";
 import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerAggregatorLensTest is Test {
@@ -15,6 +16,7 @@ contract MaseerAggregatorLensTest is Test {
     address             pipBud;
     address             usdtPip;
     address             pipImpl;
+    ChainlinkAggregatorMock usdtUsdOracle;
     MaseerAggregatorLens lens;
 
     constructor () {
@@ -29,7 +31,10 @@ contract MaseerAggregatorLensTest is Test {
         MockMaseerPrice(usdtPip).rely(pipAuth);
         MockMaseerPrice(usdtPip).kiss(pipBud);
 
-        pipImpl = address(new MaseerAggregatorLens(usdtPip));
+        usdtUsdOracle = new ChainlinkAggregatorMock(8); // 8 decimals for USD pairs
+        usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
+
+        pipImpl = address(new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle)));
         lens = MaseerAggregatorLens(address(new MaseerProxy(pipImpl)));
         lens.deny(address(this));
     }
@@ -53,23 +58,30 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function test_constructor_reverts_wrong_decimals() public {
-        MockMaseerPrice(usdtPip).setDecimals(18);
+        address wrongPip = address(new MockMaseerPrice());
+        MockMaseerPrice(wrongPip).setDecimals(18);
         vm.expectRevert(MaseerAggregatorLens.InvalidDecimals.selector);
-        new MaseerAggregatorLens(usdtPip);
+        new MaseerAggregatorLens(wrongPip, address(usdtUsdOracle));
+    }
+
+    function test_constructor_sets_usdtUsdOracle() public view {
+        assertEq(lens.usdtUsdOracle(), address(usdtUsdOracle));
     }
 
     // currentAnswer Tests
-    function test_currentAnswer_returns_scaled_price() public view {
-        // 1.0 in 6 decimals (1000000) should become 100000000 in 8 decimals
+    function test_currentAnswer_returns_converted_price() public view {
+        // CANA/USDT: 1.0 (6 decimals), USDT/USD: 1.0 (8 decimals) -> CANA/USD: 1.0 (8 decimals)
         assertEq(lens.currentAnswer(), 100000000);
     }
 
-    function test_currentAnswer_scales_different_values() public {
-        MockMaseerPrice(usdtPip).setPrice(1500000); // 1.5 in 6 decimals
-        assertEq(lens.currentAnswer(), 150000000); // 1.5 in 8 decimals
+    function test_currentAnswer_converts_different_values() public {
+        MockMaseerPrice(usdtPip).setPrice(1500000); // 1.5 CANA/USDT in 6 decimals
+        // 1.5 CANA/USDT * 1.0 USDT/USD = 1.5 CANA/USD in 8 decimals
+        assertEq(lens.currentAnswer(), 150000000);
 
-        MockMaseerPrice(usdtPip).setPrice(500000); // 0.5 in 6 decimals
-        assertEq(lens.currentAnswer(), 50000000); // 0.5 in 8 decimals
+        MockMaseerPrice(usdtPip).setPrice(500000); // 0.5 CANA/USDT in 6 decimals
+        // 0.5 CANA/USDT * 1.0 USDT/USD = 0.5 CANA/USD in 8 decimals
+        assertEq(lens.currentAnswer(), 50000000);
     }
 
     function test_currentAnswer_reverts_when_paused() public {
@@ -249,7 +261,7 @@ contract MaseerAggregatorLensTest is Test {
         lens.file("name", bytes32("CANAUSD"));
 
         // Test various CANA/USDT prices in 6 decimals (pip uses 6 decimals to match USDT)
-        // We assume 1 USDT == 1 USD for our aggregator
+        // USDT/USD oracle is set to 1.0 in constructor
         uint256[] memory testPrices = new uint256[](5);
         testPrices[0] = 750000;   // 0.75 CANA per USDT
         testPrices[1] = 1000000;  // 1.00 CANA per USDT (parity)
@@ -259,7 +271,8 @@ contract MaseerAggregatorLensTest is Test {
 
         console2.log("=== CANAUSD Oracle Price Conversion Test ===");
         console2.log("Oracle Name:", lens.description());
-        console2.log("Source: CANA/USDT pip (6 decimals) -> CANA/USD aggregator (8 decimals)");
+        console2.log("Source: CANA/USDT pip (6 decimals) * USDT/USD oracle -> CANA/USD aggregator (8 decimals)");
+        console2.log("USDT/USD Rate: 1.00 (from mock oracle)");
         console2.log("");
 
         for (uint i = 0; i < testPrices.length; i++) {
@@ -272,16 +285,16 @@ contract MaseerAggregatorLensTest is Test {
             int256 aggregatorPrice = lens.currentAnswer();
 
             console2.log("--- Test Case", i + 1, "---");
-            console2.log("Pip Price (6 decimals):", pipPrice);
-            console2.log("Pip = CANA", pipPrice, "/ 1000000");
-            console2.log("Aggregator Price (8 decimals):", uint256(aggregatorPrice));
-            console2.log("Aggregator = CANA", uint256(aggregatorPrice), "/ 100000000");
-            console2.log("Conversion Factor: x100 (6->8 decimals)");
-            console2.log("Validation: pip * 100 =", pipPrice * 100);
-            console2.log("Validation: aggregator =", uint256(aggregatorPrice));
+            console2.log("CANA/USDT Price (6 decimals):", pipPrice);
+            console2.log("CANA/USDT = ", pipPrice, "/ 1000000");
+            console2.log("CANA/USD Price (8 decimals):", uint256(aggregatorPrice));
+            console2.log("CANA/USD = ", uint256(aggregatorPrice), "/ 100000000");
+            console2.log("Conversion: CANA/USDT * USDT/USD * scaling");
+            console2.log("Expected:", pipPrice * 100, "(when USDT/USD = 1.0)");
+            console2.log("Actual:", uint256(aggregatorPrice));
             console2.log("");
 
-            // Verify conversion is correct
+            // Verify conversion is correct (pipPrice * 1.0 USDT/USD * 100 scaling)
             assertEq(uint256(aggregatorPrice), pipPrice * 100);
         }
 
@@ -290,16 +303,22 @@ contract MaseerAggregatorLensTest is Test {
 
     // Fuzz Tests
     function testFuzz_currentAnswer_decimal_conversion(uint256 price) public {
-        price = bound(price, 1, type(uint256).max / 100); // Avoid overflow
+        // With USDT/USD conversion, we need to account for potential overflow in the multiplication
+        // canaUsdtPrice * usdtUsdPrice * SCALING_FACTOR / (10^usdtUsdDecimals)
+        // Since USDT/USD oracle has 8 decimals and returns 100000000 (1.0), and SCALING_FACTOR is 100:
+        // price * 100000000 * 100 / 100000000 = price * 100
+        // So we need: price * 100000000 * 100 < type(uint256).max
+        // Which means: price < type(uint256).max / (100000000 * 100)
+        price = bound(price, 1, type(uint256).max / (100000000 * 100)); // Avoid overflow
 
         MockMaseerPrice(usdtPip).setPrice(price);
-        int256 expected = int256(price * 100); // 6 to 8 decimals conversion
+        int256 expected = int256(price * 100); // Expected conversion when USDT/USD = 1.0
 
         assertEq(lens.currentAnswer(), expected);
     }
 
     function testFuzz_latestRoundData_consistent_with_currentAnswer(uint256 price) public {
-        price = bound(price, 1, type(uint256).max / 100);
+        price = bound(price, 1, type(uint256).max / (100000000 * 100));
 
         MockMaseerPrice(usdtPip).setPrice(price);
 
@@ -377,8 +396,8 @@ contract MaseerAggregatorLensTest is Test {
 
     function testFuzz_large_price_values(uint256 price) public {
         // Test with large but realistic prices for 6-decimal feeds
-        // Upper bound ensures price * 100 doesn't overflow int256
-        price = bound(price, 1e12, uint256(type(int256).max) / 100); // 1M to safe int256 range
+        // Upper bound ensures price * usdtUsdPrice * SCALING_FACTOR doesn't overflow
+        price = bound(price, 1e12, type(uint256).max / (100000000 * 100)); // 1M to safe range
 
         MockMaseerPrice(usdtPip).setPrice(price);
 
@@ -401,5 +420,89 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(startedAt, timeWarp);
         assertEq(updatedAt, timeWarp);
         assertEq(startedAt, updatedAt);
+    }
+
+    // USDT/USD Conversion Tests
+    function test_usdtUsd_conversion_when_1_to_1() public view {
+        // USDT/USD = 1.0 (100000000 in 8 decimals)
+        // CANA/USDT = 1.0 (1000000 in 6 decimals)
+        // Expected: CANA/USD = 1.0 (100000000 in 8 decimals)
+        assertEq(lens.currentAnswer(), 100000000);
+    }
+
+    function test_usdtUsd_conversion_when_usdt_depegged() public {
+        // Test when USDT depegs to $0.95
+        usdtUsdOracle.setAnswer(95000000); // 0.95 in 8 decimals
+        MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 CANA/USDT in 6 decimals
+        
+        // Expected: 1.0 CANA/USDT * 0.95 USDT/USD = 0.95 CANA/USD
+        // In 8 decimals: 95000000
+        assertEq(lens.currentAnswer(), 95000000);
+    }
+
+    function test_usdtUsd_conversion_when_usdt_premium() public {
+        // Test when USDT trades at a premium: $1.02
+        usdtUsdOracle.setAnswer(102000000); // 1.02 in 8 decimals
+        MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 CANA/USDT in 6 decimals
+        
+        // Expected: 1.0 CANA/USDT * 1.02 USDT/USD = 1.02 CANA/USD
+        // In 8 decimals: 102000000
+        assertEq(lens.currentAnswer(), 102000000);
+    }
+
+    function test_usdtUsd_conversion_complex_scenario() public {
+        // Test with realistic prices
+        usdtUsdOracle.setAnswer(99800000); // USDT = $0.998
+        MockMaseerPrice(usdtPip).setPrice(1250000); // 1.25 CANA/USDT
+        
+        // Expected: 1.25 CANA/USDT * 0.998 USDT/USD = 1.2475 CANA/USD
+        // Calculation: 1250000 * 99800000 * 100 / 100000000 = 124750000
+        assertEq(lens.currentAnswer(), 124750000);
+    }
+
+    function test_usdtUsd_conversion_reverts_negative_price() public {
+        usdtUsdOracle.setAnswer(-100000000); // Negative price
+        vm.expectRevert(MaseerAggregatorLens.InvalidUsdtUsdPrice.selector);
+        lens.currentAnswer();
+    }
+
+    function test_usdtUsd_conversion_reverts_zero_price() public {
+        usdtUsdOracle.setAnswer(0); // Zero price
+        vm.expectRevert(MaseerAggregatorLens.InvalidUsdtUsdPrice.selector);
+        lens.currentAnswer();
+    }
+
+    function test_usdtUsd_different_decimals() public {
+        // Test with a USDT/USD oracle that has 6 decimals instead of 8
+        ChainlinkAggregatorMock oracle6Dec = new ChainlinkAggregatorMock(6);
+        oracle6Dec.setAnswer(1000000); // 1.0 in 6 decimals
+        
+        MaseerAggregatorLens lens6Dec = new MaseerAggregatorLens(usdtPip, address(oracle6Dec));
+        
+        MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 CANA/USDT
+        
+        // Calculation: 1000000 * 1000000 * 100 / 1000000 = 100000000
+        assertEq(lens6Dec.currentAnswer(), 100000000);
+    }
+
+    function test_visual_conversion_with_depegging() public {
+        console2.log("=== USDT/USD Conversion Test ===");
+        
+        // Test scenario 1: Normal peg
+        usdtUsdOracle.setAnswer(100000000); // 1.00 USD
+        MockMaseerPrice(usdtPip).setPrice(1500000); // 1.50 CANA/USDT
+        console2.log("Scenario 1 - Normal peg:");
+        console2.log("CANA/USDT: 1.50, USDT/USD: 1.00");
+        console2.log("Expected CANA/USD: 1.50");
+        console2.log("Actual CANA/USD:", uint256(lens.currentAnswer()) / 1e8, ".", uint256(lens.currentAnswer()) % 1e8);
+        
+        // Test scenario 2: USDT depeg
+        usdtUsdOracle.setAnswer(95000000); // 0.95 USD
+        console2.log("\nScenario 2 - USDT Depeg:");
+        console2.log("CANA/USDT: 1.50, USDT/USD: 0.95");
+        console2.log("Expected CANA/USD: 1.425");
+        console2.log("Actual CANA/USD:", uint256(lens.currentAnswer()) / 1e8, ".", uint256(lens.currentAnswer()) % 1e8);
+        
+        console2.log("=== Conversion Test Complete ===");
     }
 }

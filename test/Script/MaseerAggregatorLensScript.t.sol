@@ -4,11 +4,13 @@ pragma solidity ^0.8.13;
 import {Test, console2} from "forge-std/Test.sol";
 import {MaseerAggregatorLensScript} from "../../script/MaseerAggregatorLens.s.sol";
 import {MockMaseerPrice} from "../mocks/MockMaseerPrice.sol";
+import {ChainlinkAggregatorMock} from "../mocks/ChainlinkAggregatorMock.sol";
 import {MaseerAggregatorLens, MaseerImplementation} from "../../src/MaseerAggregatorLens.sol";
 import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerAggregatorLensScriptTest is Test {
     address public pip;
+    ChainlinkAggregatorMock public usdtUsdOracle;
     MaseerAggregatorLensScript public script;
 
     function setUp() public {
@@ -16,6 +18,9 @@ contract MaseerAggregatorLensScriptTest is Test {
         MockMaseerPrice(pip).setDecimals(6);
         MockMaseerPrice(pip).setPrice(1000000); // 1.0 CANA per USDT
         MockMaseerPrice(pip).setName("CANAUSDT");
+
+        usdtUsdOracle = new ChainlinkAggregatorMock(8);
+        usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
 
         script = new MaseerAggregatorLensScript();
         MockMaseerPrice(pip).rely(tx.origin);
@@ -78,7 +83,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_deployment() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -90,7 +95,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_price_conversion() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -116,7 +121,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_poke_functionality() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -151,7 +156,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_error_conditions() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -176,7 +181,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_access_control() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -196,7 +201,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_addresses_match() public {
-        script.setUp(pip);
+        script.setUp(pip, address(usdtUsdOracle));
         script.run();
 
         address lensFromGetter = script.getLensAddress();

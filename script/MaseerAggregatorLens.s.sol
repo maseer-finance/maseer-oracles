@@ -10,11 +10,13 @@ contract MaseerAggregatorLensScript is Script {
     address public constant AUTH = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
 
     address public pip;
+    address public usdtUsdOracle;
     address public DEPLOYER;
     address public lensAddress;
 
-    function setUp(address pip_) public {
+    function setUp(address pip_, address usdtUsdOracle_) public {
         pip = pip_;
+        usdtUsdOracle = usdtUsdOracle_;
     }
 
     function run() public {
@@ -31,12 +33,13 @@ contract MaseerAggregatorLensScript is Script {
     function _deployLens() internal {
         console.log("========= Deploying MaseerAggregatorLens =========");
         console.log();
-        console.log("Pip:       ", pip);
-        console.log("Target:    CANAUSD (6 -> 8 decimals)");
+        console.log("Pip:             ", pip);
+        console.log("USDT/USD Oracle: ", usdtUsdOracle);
+        console.log("Target:          CANAUSD (6 -> 8 decimals)");
         console.log();
 
         // Deploy implementation
-        address impl = address(new MaseerAggregatorLens(pip));
+        address impl = address(new MaseerAggregatorLens(pip, usdtUsdOracle));
         console.log("Lens Impl  ", address(impl));
         
         // Deploy proxy
@@ -63,8 +66,8 @@ contract MaseerAggregatorLensScript is Script {
         console.log("Proxy Address:  ", lens);
         console.log("Oracle Name:    CANAUSD");
         console.log("Decimals:       8 (Chainlink standard)");
-        console.log("Source:         CANA/USDT (6 decimals) -> CANA/USD (8 decimals)");
-        console.log("Assumption:     1 USDT = 1 USD");
+        console.log("Source:         CANA/USDT (6 decimals) * USDT/USD oracle -> CANA/USD (8 decimals)");
+        console.log("USDT/USD:       Live price from Chainlink oracle");
         console.log();
     }
 

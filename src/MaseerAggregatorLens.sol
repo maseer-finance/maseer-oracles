@@ -53,11 +53,12 @@ interface AggregatorV3Interface {
  * @title MaseerAggregatorLens
  * @notice Chainlink-compatible aggregator that converts 6-decimal CANA/USDT pip prices to 8-decimal CANA/USD format
  * @dev This contract acts as a passthrough oracle, reading live prices from a Maseer pip and converting them
- *      to Chainlink AggregatorV3Interface format. Assumes 1 USDT = 1 USD for conversion purposes.
+ *      to Chainlink AggregatorV3Interface format. Uses a Chainlink USDT/USD oracle for accurate conversion.
  *
  * Key Features:
  * - Real-time price passthrough (no stale data)
- * - 6-decimal to 8-decimal conversion via 100x scaling factor
+ * - CANA/USDT to CANA/USD conversion using Chainlink USDT/USD oracle
+ * - 6-decimal to 8-decimal conversion with proper scaling
  * - Full Chainlink AggregatorV3Interface compatibility
  * - Morpho-compatible oracle adapter
  * - Access control via pip's wards/bud system
@@ -69,8 +70,12 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     
     /// @notice Thrown when the pip doesn't have the required 6 decimals
     error InvalidDecimals();
+    
+    /// @notice Thrown when the USDT/USD oracle returns an invalid price
+    error InvalidUsdtUsdPrice();
 
     Pip private immutable _pip;
+    AggregatorV3Interface private immutable _usdtUsdOracle;
 
     uint8   public constant override decimals = 8;
     uint256 public constant override version = 1;
@@ -95,13 +100,15 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     }
 
     /**
-     * @notice Initializes the aggregator lens with a pip contract
+     * @notice Initializes the aggregator lens with a pip contract and USDT/USD oracle
      * @param pip_ Address of the Maseer pip contract providing CANA/USDT prices
+     * @param usdtUsdOracle_ Address of the Chainlink USDT/USD oracle for conversion
      * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
      *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
      */
-    constructor(address pip_) {
+    constructor(address pip_, address usdtUsdOracle_) {
         _pip = Pip(pip_);
+        _usdtUsdOracle = AggregatorV3Interface(usdtUsdOracle_);
         if (_pip.decimals() != 6) revert InvalidDecimals();
     }
 
@@ -153,13 +160,13 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     /**
      * @notice Gets the latest round data with live pip prices
      * @return roundId The current round ID (0 if never poked, increments with each poke)
-     * @return answer Live CANA/USD price in 8 decimals (pip price * 100)
+     * @return answer Live CANA/USD price in 8 decimals (CANA/USDT * USDT/USD with proper scaling)
      * @return startedAt Timestamp of last poke() call (or current time if never poked)
      * @return updatedAt Same as startedAt
      * @return answeredInRound Same as roundId
      * @dev This function returns LIVE prices from the pip, not stored values.
-     *      Converts 6-decimal CANA/USDT to 8-decimal CANA/USD assuming 1 USDT = 1 USD.
-     *      Will revert with OraclePaused() if pip returns 0.
+     *      Converts 6-decimal CANA/USDT to 8-decimal CANA/USD using Chainlink USDT/USD oracle.
+     *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
      *      Works correctly even when proxy storage is uninitialized.
      */
     function latestRoundData()
@@ -177,7 +184,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
-        uint256 convertedPrice = pipValue * SCALING_FACTOR;
+        uint256 convertedPrice = _convertCanaUsdtToCanaUsd(pipValue);
 
         uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
         uint256 lastUpdated = _uint256Slot(_UPDATED_SLOT);
@@ -201,7 +208,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @dev Can only be called by addresses authorized in the pip's bud mapping.
      *      This function is optional since latestRoundData() returns live prices,
      *      but useful for creating price checkpoints and updating round metadata.
-     *      Will revert if pip returns 0 (paused state).
+     *      Will revert if pip returns 0 (paused state) or USDT/USD oracle fails.
      *      On first call, initializes round from 0 to 1.
      * @custom:emits Poke event with the stored price, timestamp, and new round ID
      */
@@ -209,7 +216,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
-        uint256 convertedPrice = pipValue * SCALING_FACTOR;
+        uint256 convertedPrice = _convertCanaUsdtToCanaUsd(pipValue);
         uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
@@ -283,13 +290,43 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     /**
      * @notice Gets the current live price from the pip
      * @return Live CANA/USD price in 8 decimals
-     * @dev Convenience function that reads live pip price and applies 100x scaling.
+     * @dev Convenience function that reads live pip price and converts using USDT/USD oracle.
      *      Equivalent to calling latestRoundData() and extracting the answer.
-     *      Will revert with OraclePaused() if pip returns 0.
+     *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
      */
     function currentAnswer() external view returns (int256) {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
-        return int256(pipValue * SCALING_FACTOR);
+        return int256(_convertCanaUsdtToCanaUsd(pipValue));
+    }
+
+    /**
+     * @notice Returns the address of the USDT/USD Chainlink oracle
+     * @return Address of the Chainlink USDT/USD oracle used for conversion
+     */
+    function usdtUsdOracle() external view returns (address) {
+        return address(_usdtUsdOracle);
+    }
+
+    /**
+     * @notice Internal function to convert CANA/USDT price to CANA/USD using Chainlink oracle
+     * @param canaUsdtPrice The CANA/USDT price in 6 decimals from the pip
+     * @return The CANA/USD price in 8 decimals
+     * @dev Formula: CANA/USD = (CANA/USDT * USDT/USD * 10^8) / (10^6 * 10^{USDT/USD decimals})
+     *      Simplified: (canaUsdtPrice * usdtUsdPrice * 100) / (10^{usdtUsdDecimals})
+     */
+    function _convertCanaUsdtToCanaUsd(uint256 canaUsdtPrice) internal view returns (uint256) {
+        (, int256 usdtUsdPrice, , , ) = _usdtUsdOracle.latestRoundData();
+        if (usdtUsdPrice <= 0) revert InvalidUsdtUsdPrice();
+        
+        uint8 usdtUsdDecimals = _usdtUsdOracle.decimals();
+        
+        // Convert: CANA/USDT (6 decimals) * USDT/USD (usdtUsdDecimals) -> CANA/USD (8 decimals)
+        // Result = (canaUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^usdtUsdDecimals)
+        // Simplify = (canaUsdtPrice * usdtUsdPrice * 100) / (10^usdtUsdDecimals)
+        uint256 numerator = canaUsdtPrice * uint256(usdtUsdPrice) * SCALING_FACTOR;
+        uint256 denominator = 10 ** usdtUsdDecimals;
+        
+        return numerator / denominator;
     }
 }
