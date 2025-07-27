@@ -149,25 +149,6 @@ contract MorphoCompatibilityTest is Test {
         console2.log("Oracle is production-ready for Chainlink-compatible protocols!");
     }
 
-    function _debugOracleState(address oracle) internal {
-        console2.log("=== DEBUG: Oracle State Analysis ===");
-
-        // Check if oracle has code
-        uint256 codeSize;
-        assembly {
-            codeSize := extcodesize(oracle)
-        }
-        console2.log("Oracle code size:", codeSize);
-
-        // Try to call ORACLE_PRICE_SCALE to see if oracle responds to simple calls
-        try IMorphoChainlinkOracle(oracle).ORACLE_PRICE_SCALE() returns (uint256 scale) {
-            console2.log("Oracle price scale:", scale);
-        } catch Error(string memory reason) {
-            console2.log("ORACLE_PRICE_SCALE failed:", reason);
-        } catch {
-            console2.log("ORACLE_PRICE_SCALE failed with low-level error");
-        }
-    }
 
 
     function _readPipPrice(address pipAddress) internal view returns (uint256) {
