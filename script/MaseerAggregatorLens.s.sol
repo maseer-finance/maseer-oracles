@@ -34,7 +34,7 @@ contract MaseerAggregatorLensScript is Script {
         console.log();
         console.log("Pip:             ", pip);
         console.log("USDT/USD Oracle: ", CLUSDTUSD);
-        console.log("Target:          GEMUSD (6 -> 8 decimals)");
+        console.log("Target:          CANAUSD (6 -> 8 decimals)");
         console.log();
 
         // Deploy implementation
@@ -63,6 +63,7 @@ contract MaseerAggregatorLensScript is Script {
         console.log();
         console.log("********* Deployed MaseerAggregatorLens *********");
         console.log("Proxy Address:  ", lens);
+        console.log("Implementation: ", impl);
         console.log("Oracle Name:    CANAUSD");
         console.log("Decimals:       8 (Chainlink standard)");
         console.log("Source:         CANA/USDT (6 decimals) * USDT/USD oracle -> CANA/USD (8 decimals)");
