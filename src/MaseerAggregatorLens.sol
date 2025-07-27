@@ -52,13 +52,13 @@ interface AggregatorV3Interface {
 
 /**
  * @title MaseerAggregatorLens
- * @notice Chainlink-compatible aggregator that converts 6-decimal CANA/USDT pip prices to 8-decimal CANA/USD format
+ * @notice Chainlink-compatible aggregator that converts 6-decimal GEM/USDT pip prices to 8-decimal GEM/USD format
  * @dev This contract acts as a passthrough oracle, reading live prices from a Maseer pip and converting them
  *      to Chainlink AggregatorV3Interface format. Uses a Chainlink USDT/USD oracle for accurate conversion.
  *
  * Key Features:
  * - Real-time price passthrough (no stale data)
- * - CANA/USDT to CANA/USD conversion using Chainlink USDT/USD oracle
+ * - GEM/USDT to GEM/USD conversion using Chainlink USDT/USD oracle
  * - 6-decimal to 8-decimal conversion with proper scaling
  * - Full Chainlink AggregatorV3Interface compatibility
  * - Morpho-compatible oracle adapter
@@ -102,7 +102,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Initializes the aggregator lens with a pip contract and USDT/USD oracle
-     * @param pip_ Address of the Maseer pip contract providing CANA/USDT prices
+     * @param pip_ Address of the Maseer pip contract providing GEM/USDT prices
      * @param usdtUsdOracle_ Address of the Chainlink USDT/USD oracle for conversion
      * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
      *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
@@ -115,7 +115,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Returns the description/name of this price feed
-     * @return Human-readable description of the feed (e.g., "CANAUSD")
+     * @return Human-readable description of the feed (e.g., "GEMUSD")
      * @dev Set via the file() function by authorized users
      */
     function description() external view override returns (string memory) {
@@ -161,12 +161,12 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     /**
      * @notice Gets the latest round data with live pip prices
      * @return roundId The current round ID (0 if never poked, increments with each poke)
-     * @return answer Live CANA/USD price in 8 decimals (CANA/USDT * USDT/USD with proper scaling)
+     * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
      * @return startedAt Timestamp of last poke() call (or current time if never poked)
      * @return updatedAt Same as startedAt
      * @return answeredInRound Same as roundId
      * @dev This function returns LIVE prices from the pip, not stored values.
-     *      Converts 6-decimal CANA/USDT to 8-decimal CANA/USD using Chainlink USDT/USD oracle.
+     *      Converts 6-decimal GEM/USDT to 8-decimal GEM/USD using Chainlink USDT/USD oracle.
      *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
      *      Works correctly even when proxy storage is uninitialized.
      */
@@ -185,7 +185,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
-        uint256 convertedPrice = _convertCanaUsdtToCanaUsd(pipValue);
+        uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
 
         uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
         uint256 lastUpdated = _uint256Slot(_UPDATED_SLOT);
@@ -217,7 +217,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
-        uint256 convertedPrice = _convertCanaUsdtToCanaUsd(pipValue);
+        uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
         uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
@@ -233,7 +233,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @param what The parameter name to set (currently only "name" is supported)
      * @param data The value to set, as bytes32
      * @dev Can only be called by addresses authorized in the pip's wards mapping.
-     *      Use this to set the oracle description/name (e.g., "CANAUSD").
+     *      Use this to set the oracle description/name (e.g., "GEMUSD").
      * @custom:emits File event when a parameter is successfully updated
      */
     function file(bytes32 what, bytes32 data) external lensAuth {
@@ -264,7 +264,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Returns the address of the underlying pip contract
-     * @return Address of the Maseer pip providing CANA/USDT prices
+     * @return Address of the Maseer pip providing GEM/USDT prices
      */
     function pip() external view returns (address) {
         return address(_pip);
@@ -290,7 +290,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Gets the current live price from the pip
-     * @return Live CANA/USD price in 8 decimals
+     * @return Live GEM/USD price in 8 decimals
      * @dev Convenience function that reads live pip price and converts using USDT/USD oracle.
      *      Equivalent to calling latestRoundData() and extracting the answer.
      *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
@@ -298,7 +298,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     function currentAnswer() external view returns (int256) {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
-        return int256(_convertCanaUsdtToCanaUsd(pipValue));
+        return int256(_convertGemUsdtToGemUsd(pipValue));
     }
 
     /**
@@ -310,25 +310,25 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     }
 
     /**
-     * @notice Internal function to convert CANA/USDT price to CANA/USD using Chainlink oracle
-     * @param canaUsdtPrice The CANA/USDT price in 6 decimals from the pip
-     * @return The CANA/USD price in 8 decimals
-     * @dev Formula: CANA/USD = (CANA/USDT * USDT/USD * 10^8) / (10^6 * 10^{USDT/USD decimals})
-     *      Simplified: (canaUsdtPrice * usdtUsdPrice * 100) / (10^{usdtUsdDecimals})
+     * @notice Internal function to convert GEM/USDT price to GEM/USD using Chainlink oracle
+     * @param gemUsdtPrice The GEM/USDT price in 6 decimals from the pip
+     * @return The GEM/USD price in 8 decimals
+     * @dev Formula: GEM/USD = (GEM/USDT * USDT/USD * 10^8) / (10^6 * 10^{USDT/USD decimals})
+     *      Simplified: (gemUsdtPrice * usdtUsdPrice * 100) / (10^{usdtUsdDecimals})
      *      Uses prb-math mulDiv for overflow-safe computation with 512-bit precision
      */
-    function _convertCanaUsdtToCanaUsd(uint256 canaUsdtPrice) internal view returns (uint256) {
+    function _convertGemUsdtToGemUsd(uint256 gemUsdtPrice) internal view returns (uint256) {
         (, int256 usdtUsdPrice, , , ) = _usdtUsdOracle.latestRoundData();
         if (usdtUsdPrice <= 0) revert InvalidUsdtUsdPrice();
         
         uint8 usdtUsdDecimals = _usdtUsdOracle.decimals();
         
-        // Convert: CANA/USDT (6 decimals) * USDT/USD (usdtUsdDecimals) -> CANA/USD (8 decimals)
-        // Result = (canaUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^usdtUsdDecimals)
-        // Simplify = (canaUsdtPrice * usdtUsdPrice * 100) / (10^usdtUsdDecimals)
+        // Convert: GEM/USDT (6 decimals) * USDT/USD (usdtUsdDecimals) -> GEM/USD (8 decimals)
+        // Result = (gemUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^usdtUsdDecimals)
+        // Simplify = (gemUsdtPrice * usdtUsdPrice * 100) / (10^usdtUsdDecimals)
         // Use mulDiv for overflow-safe computation: mulDiv(x, y, denominator) = (x * y) / denominator
         return mulDiv(
-            canaUsdtPrice * uint256(usdtUsdPrice),
+            gemUsdtPrice * uint256(usdtUsdPrice),
             SCALING_FACTOR,
             10 ** usdtUsdDecimals
         );

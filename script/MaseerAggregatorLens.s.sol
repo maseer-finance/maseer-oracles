@@ -7,16 +7,15 @@ import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerAggregatorLensScript is Script {
 
-    address public constant AUTH = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
+    address public constant AUTH      = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
+    address public constant CLUSDTUSD = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
 
     address public pip;
-    address public usdtUsdOracle;
     address public DEPLOYER;
     address public lensAddress;
 
-    function setUp(address pip_, address usdtUsdOracle_) public {
+    function setUp(address pip_) public {
         pip = pip_;
-        usdtUsdOracle = usdtUsdOracle_;
     }
 
     function run() public {
@@ -34,24 +33,24 @@ contract MaseerAggregatorLensScript is Script {
         console.log("========= Deploying MaseerAggregatorLens =========");
         console.log();
         console.log("Pip:             ", pip);
-        console.log("USDT/USD Oracle: ", usdtUsdOracle);
-        console.log("Target:          CANAUSD (6 -> 8 decimals)");
+        console.log("USDT/USD Oracle: ", CLUSDTUSD);
+        console.log("Target:          GEMUSD (6 -> 8 decimals)");
         console.log();
 
         // Deploy implementation
-        address impl = address(new MaseerAggregatorLens(pip, usdtUsdOracle));
+        address impl = address(new MaseerAggregatorLens(pip, CLUSDTUSD));
         console.log("Lens Impl  ", address(impl));
-        
+
         // Deploy proxy
         address lens = address(new MaseerProxy(impl));
         console.log("Lens Proxy ", address(lens));
-        
+
         // Set oracle name to CANAUSD
         MaseerAggregatorLens(lens).file("name", _stringToBytes32("CANAUSD"));
 
         // Set up lens auth to AUTH
         MaseerAggregatorLens(lens).rely(AUTH);
-        
+
         // Set up Proxy auth to AUTH
         MaseerProxy(lens).relyProxy(AUTH);
         // DEPLOYER should not have access to the proxy

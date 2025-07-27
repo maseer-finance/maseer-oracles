@@ -22,6 +22,16 @@ contract MaseerAggregatorLensScriptTest is Test {
         usdtUsdOracle = new ChainlinkAggregatorMock(8);
         usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
 
+        // Deploy the mock oracle at the hardcoded address used by the script
+        address hardcodedAddress = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
+        vm.etch(hardcodedAddress, address(usdtUsdOracle).code);
+        
+        // Set the storage directly since constructor didn't run
+        vm.store(hardcodedAddress, bytes32(uint256(1)), bytes32(uint256(8))); // Set _decimals to 8 at slot 1
+        
+        // Initialize the mock oracle at the hardcoded address
+        ChainlinkAggregatorMock(hardcodedAddress).setAnswer(100000000);
+
         script = new MaseerAggregatorLensScript();
         MockMaseerPrice(pip).rely(tx.origin);
     }
@@ -83,7 +93,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_deployment() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -95,7 +105,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_price_conversion() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -103,11 +113,11 @@ contract MaseerAggregatorLensScriptTest is Test {
 
         // Test various price conversions
         uint256[] memory testPrices = new uint256[](5);
-        testPrices[0] = 750000;   // 0.75 CANA per USDT
-        testPrices[1] = 1000000;  // 1.00 CANA per USDT
-        testPrices[2] = 1350000;  // 1.35 CANA per USDT
-        testPrices[3] = 1250000;  // 1.25 CANA per USDT
-        testPrices[4] = 2000000;  // 2.00 CANA per USDT
+        testPrices[0] = 750000;   // 0.75 GEM per USDT
+        testPrices[1] = 1000000;  // 1.00 GEM per USDT
+        testPrices[2] = 1350000;  // 1.35 GEM per USDT
+        testPrices[3] = 1250000;  // 1.25 GEM per USDT
+        testPrices[4] = 2000000;  // 2.00 GEM per USDT
 
         for (uint i = 0; i < testPrices.length; i++) {
             MockMaseerPrice(pip).setPrice(testPrices[i]);
@@ -121,7 +131,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_poke_functionality() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -156,7 +166,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_error_conditions() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -181,7 +191,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_access_control() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -201,7 +211,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_addresses_match() public {
-        script.setUp(pip, address(usdtUsdOracle));
+        script.setUp(pip);
         script.run();
 
         address lensFromGetter = script.getLensAddress();
