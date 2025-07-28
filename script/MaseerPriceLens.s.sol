@@ -21,14 +21,14 @@ contract MaseerPriceLensScript is Script {
 
     function setUp(address pip_) public {
         pip = pip_;
-        stables[0] = Stable({decimals: 6, name: "USDT/USDC"});
-        stables[1] = Stable({decimals: 18, name: "USDT/USDS"});
-        stables[2] = Stable({decimals: 18, name: "USDT/USDe"});
-        stables[3] = Stable({decimals: 18, name: "USDT/DAI"});
-        stables[4] = Stable({decimals: 18, name: "USDT/USD1"});
-        stables[5] = Stable({decimals: 18, name: "USDT/USDtb"});
-        stables[6] = Stable({decimals: 18, name: "USDT/FDUSD"});
-        stables[7] = Stable({decimals: 6, name: "USDT/PYUSD"});
+        stables[0] = Stable({decimals: 6, name: "CANA/USDC"});
+        stables[1] = Stable({decimals: 18, name: "CANA/USDS"});
+        stables[2] = Stable({decimals: 18, name: "CANA/USDe"});
+        stables[3] = Stable({decimals: 18, name: "CANA/DAI"});
+        stables[4] = Stable({decimals: 18, name: "CANA/USD1"});
+        stables[5] = Stable({decimals: 18, name: "CANA/USDtb"});
+        stables[6] = Stable({decimals: 18, name: "CANA/FDUSD"});
+        stables[7] = Stable({decimals: 6, name: "CANA/PYUSD"});
     }
 
     function run(uint256 index) public {
