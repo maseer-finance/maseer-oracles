@@ -428,29 +428,29 @@ contract MorphoCompatibilityTest is Test {
     }
 
     function _testRealAggregatorFunctionality(
-        MaseerAggregatorLens aggregator,
+        MaseerAggregatorLens testAggregator,
         address pipAddress,
-        address usdtUsdOracle
+        address testUsdtUsdOracle
     ) internal {
         console2.log("=== Testing Real Aggregator Functionality ===");
 
-        int256 currentPrice = aggregator.currentAnswer();
+        int256 currentPrice = testAggregator.currentAnswer();
         console2.log("Current CANA/USD price:", uint256(currentPrice));
         assertTrue(currentPrice > 0, "CANA/USD price should be positive");
         assertTrue(currentPrice < 1e12, "CANA/USD price should be reasonable (less than $10,000)");
         assertTrue(currentPrice > 1e6, "CANA/USD price should be reasonable (greater than $0.01)");
 
         // Test price consistency
-        (, int256 latestPrice, , , ) = aggregator.latestRoundData();
+        (, int256 latestPrice, , , ) = testAggregator.latestRoundData();
         assertEq(currentPrice, latestPrice, "currentAnswer() and latestRoundData() should match");
 
         // Test interface compliance
-        assertEq(aggregator.decimals(), 8, "Should use 8 decimals (Chainlink standard)");
-        assertEq(aggregator.version(), 1, "Should have version 1");
+        assertEq(testAggregator.decimals(), 8, "Should use 8 decimals (Chainlink standard)");
+        assertEq(testAggregator.version(), 1, "Should have version 1");
 
         // Test price calculation with real data
         uint256 pipPrice = _readPipPrice(pipAddress);
-        uint256 usdtPrice = _readChainlinkPrice(usdtUsdOracle);
+        uint256 usdtPrice = _readChainlinkPrice(testUsdtUsdOracle);
         console2.log("Raw CANA/USDT price (6 decimals):", pipPrice);
         console2.log("USDT/USD price (8 decimals):", usdtPrice);
 
@@ -473,11 +473,6 @@ contract MorphoCompatibilityTest is Test {
         uint256 ethCanaRate = (uint256(ethPrice) * 10**8) / uint256(canaPrice);
         console2.log("Calculated ETH/CANA Price (8 decimals):", ethCanaRate);
 
-        // Display interpretations
-        console2.log("=== Live Price Interpretations ===");
-        console2.log("1 ETH =", uint256(ethPrice) / 1e8, "USD");
-        console2.log("1 CANA =", uint256(canaPrice) / 1e8, "USD");
-        console2.log("1 ETH =", ethCanaRate / 1e8, "CANA");
 
         // Sanity checks
         assertTrue(ethPrice > 0, "ETH/USD price should be positive");
@@ -535,11 +530,6 @@ contract MorphoCompatibilityTest is Test {
         uint256 canaUsdsRate = (uint256(canaPrice) * 10**8) / uint256(usdsPrice);
         console2.log("Calculated CANA/USDS Price (8 decimals):", canaUsdsRate);
 
-        // Display interpretations
-        console2.log("=== Live Price Interpretations ===");
-        console2.log("1 USDS =", uint256(usdsPrice) / 1e8, "USD");
-        console2.log("1 CANA =", uint256(canaPrice) / 1e8, "USD");
-        console2.log("1 CANA =", canaUsdsRate / 1e8, "USDS");
 
         // Sanity checks
         assertTrue(usdsPrice > 0, "USDS/USD price should be positive");
