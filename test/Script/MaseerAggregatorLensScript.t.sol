@@ -17,7 +17,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         pip = address(new MockMaseerPrice());
         MockMaseerPrice(pip).setDecimals(6);
         MockMaseerPrice(pip).setPrice(1000000); // 1.0 CANA per USDT
-        MockMaseerPrice(pip).setName("CANAUSDT");
+        MockMaseerPrice(pip).setName("CANA/USD@Maseer");
 
         usdtUsdOracle = new ChainlinkAggregatorMock(8);
         usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
@@ -25,10 +25,10 @@ contract MaseerAggregatorLensScriptTest is Test {
         // Deploy the mock oracle at the hardcoded address used by the script
         address hardcodedAddress = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
         vm.etch(hardcodedAddress, address(usdtUsdOracle).code);
-        
+
         // Set the storage directly since constructor didn't run
         vm.store(hardcodedAddress, bytes32(uint256(1)), bytes32(uint256(8))); // Set _decimals to 8 at slot 1
-        
+
         // Initialize the mock oracle at the hardcoded address
         ChainlinkAggregatorMock(hardcodedAddress).setAnswer(100000000);
 
@@ -40,7 +40,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         MaseerAggregatorLens lens = MaseerAggregatorLens(_lens);
 
         // Check basic configuration
-        assertEq(lens.description(), "CANAUSD");
+        assertEq(lens.description(), "CANA/USD@Maseer");
         assertEq(lens.decimals(), 8);
         assertEq(lens.version(), 1);
         assertEq(lens.pip(), pip);

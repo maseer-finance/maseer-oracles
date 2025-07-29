@@ -45,8 +45,8 @@ contract MaseerAggregatorLensScript is Script {
         address lens = address(new MaseerProxy(impl));
         console.log("Lens Proxy ", address(lens));
 
-        // Set oracle name to CANAUSD
-        MaseerAggregatorLens(lens).file("name", _stringToBytes32("CANAUSD"));
+        // Set oracle name to CANA/USD@Maseer
+        MaseerAggregatorLens(lens).file("name", _stringToBytes32("CANA/USD@Maseer"));
 
         // Set up lens auth to AUTH
         MaseerAggregatorLens(lens).rely(AUTH);
