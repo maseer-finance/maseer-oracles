@@ -7,6 +7,7 @@ import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerAggregatorLensScript is Script {
 
+    // Mainnet
     address public constant AUTH      = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
     address public constant CLUSDTUSD = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
 
