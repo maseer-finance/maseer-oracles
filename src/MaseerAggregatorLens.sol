@@ -85,9 +85,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     AggregatorV3Interface private immutable _usdtUsdOracle;
     bytes32 private immutable _name;
 
-    uint8   public constant override decimals = 8;
-    uint256 public constant override version = 1;
-    uint256 private constant SCALING_FACTOR = 100; // 6 decimals to 8 decimals = 10^2
+    uint8   public   constant override decimals = 8;
+    uint256 public   constant override version  = 1;
+    uint256 private  constant SCALING_FACTOR    = 100; // 6 decimals to 8 decimals = 10^2
 
     bytes32 internal constant _ROUND_SLOT    = keccak256("maseer.aggregator.lens.round");
     bytes32 internal constant _ANSWER_SLOT   = keccak256("maseer.aggregator.lens.answer");
