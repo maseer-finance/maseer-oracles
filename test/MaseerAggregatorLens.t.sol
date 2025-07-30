@@ -68,6 +68,22 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(lens.usdtUsdOracle(), address(usdtUsdOracle));
     }
 
+    function test_constructor_reverts_name_too_long() public {
+        // Create a string longer than 32 bytes
+        string memory longName = "This is a very long name that exceeds thirty-two bytes and should cause revert";
+        
+        vm.expectRevert(MaseerAggregatorLens.NameTooLong.selector);
+        new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle), longName);
+    }
+
+    function test_constructor_accepts_32_byte_name() public {
+        // Create a string exactly 32 bytes long (should work)
+        string memory exactName = "EXACTLY_32_BYTES_LONG_NAME_12345"; // 32 bytes exactly
+        
+        MaseerAggregatorLens testLens = new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle), exactName);
+        assertEq(testLens.description(), exactName);
+    }
+
     // currentAnswer Tests
     function test_currentAnswer_returns_converted_price() public view {
         // GEM/USDT: 1.0 (6 decimals), USDT/USD: 1.0 (8 decimals) -> GEM/USD: 1.0 (8 decimals)

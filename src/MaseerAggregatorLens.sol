@@ -78,6 +78,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     /// @notice Thrown when an invalid round ID is requested
     error InvalidRound();
 
+    /// @notice Thrown when the name string is too long to fit in bytes32
+    error NameTooLong();
+
     Pip private immutable _pip;
     AggregatorV3Interface private immutable _usdtUsdOracle;
     bytes32 private immutable _name;
@@ -113,6 +116,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     constructor(address pip_, address usdtUsdOracle_, string memory name_) {
         _pip = Pip(pip_);
         _usdtUsdOracle = AggregatorV3Interface(usdtUsdOracle_);
+        if (bytes(name_).length > 32) revert NameTooLong();
         _name = bytes32(bytes(name_));
         if (_pip.decimals() != 6) revert InvalidDecimals();
     }
