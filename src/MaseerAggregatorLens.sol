@@ -68,13 +68,13 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /// @notice Thrown when the underlying pip returns 0 (oracle is paused)
     error OraclePaused();
-    
+
     /// @notice Thrown when the pip doesn't have the required 6 decimals
     error InvalidDecimals();
-    
+
     /// @notice Thrown when the USDT/USD oracle returns an invalid price
     error InvalidUsdtUsdPrice();
-    
+
     /// @notice Thrown when an invalid round ID is requested
     error InvalidRound();
 
@@ -106,7 +106,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @notice Initializes the aggregator lens with a pip contract, USDT/USD oracle, and name
      * @param pip_ Address of the Maseer pip contract providing GEM/USDT prices
      * @param usdtUsdOracle_ Address of the Chainlink USDT/USD oracle for conversion
-     * @param name_ The name/description for this oracle (e.g., "CANA/USD@Maseer")
+     * @param name_ The name/description for this oracle (e.g., "GEM/USD@Maseer")
      * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
      *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
      */
@@ -311,9 +311,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     function _convertGemUsdtToGemUsd(uint256 gemUsdtPrice) internal view returns (uint256) {
         (, int256 usdtUsdPrice, , , ) = _usdtUsdOracle.latestRoundData();
         if (usdtUsdPrice <= 0) revert InvalidUsdtUsdPrice();
-        
+
         uint8 usdtUsdDecimals = _usdtUsdOracle.decimals();
-        
+
         // Convert: GEM/USDT (6 decimals) * USDT/USD (usdtUsdDecimals) -> GEM/USD (8 decimals)
         // Result = (gemUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^usdtUsdDecimals)
         // Simplify = (gemUsdtPrice * usdtUsdPrice * 100) / (10^usdtUsdDecimals)
