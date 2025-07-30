@@ -74,6 +74,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     
     /// @notice Thrown when the USDT/USD oracle returns an invalid price
     error InvalidUsdtUsdPrice();
+    
+    /// @notice Thrown when an invalid round ID is requested
+    error InvalidRound();
 
     Pip private immutable _pip;
     AggregatorV3Interface private immutable _usdtUsdOracle;
@@ -147,7 +150,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         )
     {
         uint80 latestRound = uint80(_uint256Slot(_ROUND_SLOT));
-        require(_roundId <= latestRound && _roundId > 0, "MaseerAggregatorLens: invalid round");
+        if (_roundId > latestRound || _roundId == 0) revert InvalidRound();
 
         return (
             _roundId,

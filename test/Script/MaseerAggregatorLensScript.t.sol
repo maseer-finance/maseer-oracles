@@ -183,10 +183,10 @@ contract MaseerAggregatorLensScriptTest is Test {
         lens.latestRoundData();
 
         // Test invalid round access
-        vm.expectRevert("MaseerAggregatorLens: invalid round");
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(0);
 
-        vm.expectRevert("MaseerAggregatorLens: invalid round");
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(999);
     }
 
