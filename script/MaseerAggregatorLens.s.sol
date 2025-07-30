@@ -64,10 +64,13 @@ contract MaseerAggregatorLensScript is Script {
         console.log("********* Deployed MaseerAggregatorLens *********");
         console.log("Proxy Address:  ", lens);
         console.log("Implementation: ", impl);
-        console.log("Oracle Name:    CANA/USD@Maseer (immutable)");
-        console.log("Decimals:       8 (Chainlink standard)");
-        console.log("Source:         CANA/USDT (6 decimals) * USDT/USD oracle -> CANA/USD (8 decimals)");
-        console.log("USDT/USD:       Live price from Chainlink oracle");
+        console.log("Oracle Name:    ", MaseerAggregatorLens(lens).description());
+        console.log("Decimals:       ", MaseerAggregatorLens(lens).decimals());
+        console.log("Version:        ", MaseerAggregatorLens(lens).version());
+        console.log("Pip Address:    ", MaseerAggregatorLens(lens).pip());
+        console.log("USDT/USD Oracle:", MaseerAggregatorLens(lens).usdtUsdOracle());
+        console.log("Paused:         ", MaseerAggregatorLens(lens).paused());
+        console.log("Current Round:  ", MaseerAggregatorLens(lens).currentRound());
         console.log();
         console.log("NOTE: To change oracle name, deploy new implementation");
         console.log();
