@@ -50,13 +50,19 @@ contract MaseerAggregatorLensScript is Script {
 
         // Set up lens auth to AUTH
         MaseerAggregatorLens(lens).rely(AUTH);
+        require(MaseerAggregatorLens(lens).wards(AUTH) == 1, "AUTH must have lens wards");
 
         // Set up Proxy auth to AUTH
         MaseerProxy(lens).relyProxy(AUTH);
+        require(MaseerProxy(lens).wardsProxy(AUTH) == 1, "AUTH must have proxy wards");
+        
         // DEPLOYER should not have access to the proxy
         MaseerProxy(lens).denyProxy(DEPLOYER);
+        require(MaseerProxy(lens).wardsProxy(DEPLOYER) == 0, "DEPLOYER must not have proxy wards");
+        
         // This implementation does not use traditional auth so we need to deny the deployer
         MaseerAggregatorLens(lens).deny(DEPLOYER);
+        require(MaseerAggregatorLens(lens).wards(DEPLOYER) == 0, "DEPLOYER must not have lens wards");
 
         lensAddress = lens;
 
