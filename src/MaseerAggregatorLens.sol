@@ -80,17 +80,16 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     Pip private immutable _pip;
     AggregatorV3Interface private immutable _usdtUsdOracle;
+    bytes32 private immutable _name;
 
     uint8   public constant override decimals = 8;
     uint256 public constant override version = 1;
     uint256 private constant SCALING_FACTOR = 100; // 6 decimals to 8 decimals = 10^2
 
-    bytes32 internal constant _NAME_SLOT     = keccak256("maseer.aggregator.lens.name");
     bytes32 internal constant _ROUND_SLOT    = keccak256("maseer.aggregator.lens.round");
     bytes32 internal constant _ANSWER_SLOT   = keccak256("maseer.aggregator.lens.answer");
     bytes32 internal constant _UPDATED_SLOT  = keccak256("maseer.aggregator.lens.updated");
 
-    event File(bytes32 indexed what, bytes32 data);
     event Poke(int256 indexed answer, uint256 indexed timestamp, uint80 indexed roundId);
 
     modifier lensAuth() {
@@ -104,25 +103,27 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     }
 
     /**
-     * @notice Initializes the aggregator lens with a pip contract and USDT/USD oracle
+     * @notice Initializes the aggregator lens with a pip contract, USDT/USD oracle, and name
      * @param pip_ Address of the Maseer pip contract providing GEM/USDT prices
      * @param usdtUsdOracle_ Address of the Chainlink USDT/USD oracle for conversion
+     * @param name_ The name/description for this oracle (e.g., "CANA/USD@Maseer")
      * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
      *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
      */
-    constructor(address pip_, address usdtUsdOracle_) {
+    constructor(address pip_, address usdtUsdOracle_, string memory name_) {
         _pip = Pip(pip_);
         _usdtUsdOracle = AggregatorV3Interface(usdtUsdOracle_);
+        _name = bytes32(bytes(name_));
         if (_pip.decimals() != 6) revert InvalidDecimals();
     }
 
     /**
      * @notice Returns the description/name of this price feed
      * @return Human-readable description of the feed (e.g., "GEMUSD")
-     * @dev Set via the file() function by authorized users
+     * @dev Set during construction as immutable value
      */
     function description() external view override returns (string memory) {
-        return _stringSlot(_NAME_SLOT);
+        return _b32toString(_name);
     }
 
     /**
@@ -231,19 +232,6 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         emit Poke(int256(convertedPrice), block.timestamp, newRound);
     }
 
-    /**
-     * @notice Administrative function to configure oracle parameters
-     * @param what The parameter name to set (currently only "name" is supported)
-     * @param data The value to set, as bytes32
-     * @dev Can only be called by addresses authorized in the pip's wards mapping.
-     *      Use this to set the oracle description/name (e.g., "GEMUSD").
-     * @custom:emits File event when a parameter is successfully updated
-     */
-    function file(bytes32 what, bytes32 data) external lensAuth {
-        if      (what == "name")     _setVal(_NAME_SLOT, _b32toString(data));
-        else    revert UnrecognizedParam(data);
-        emit    File(what, data);
-    }
 
     /**
      * @notice Checks if an address has administrative privileges

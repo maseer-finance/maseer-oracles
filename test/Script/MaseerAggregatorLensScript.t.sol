@@ -70,8 +70,8 @@ contract MaseerAggregatorLensScriptTest is Test {
         MaseerAggregatorLens lens = MaseerAggregatorLens(_lens);
 
         // Check basic configuration
-        // NOTE: Description will be empty initially - set later by multisig
-        assertEq(lens.description(), "");
+        // NOTE: Description is now set immutably in constructor
+        assertEq(lens.description(), "CANA/USD@Maseer");
         assertEq(lens.decimals(), 8);
         assertEq(lens.version(), 1);
         assertEq(lens.pip(), pip);
@@ -130,8 +130,8 @@ contract MaseerAggregatorLensScriptTest is Test {
         // Test that it implements required Chainlink functions
         assertTrue(lens.decimals() == 8);
         assertTrue(lens.version() > 0);
-        // NOTE: Description will be empty initially - set later by multisig
-        assertTrue(bytes(lens.description()).length >= 0);
+        // NOTE: Description is now set immutably in constructor
+        assertTrue(bytes(lens.description()).length > 0);
 
         // Test latestRoundData returns valid data
         (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) = lens.latestRoundData();
@@ -281,10 +281,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         vm.prank(unauthorized);
         lens.poke();
 
-        // Test unauthorized file
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorized));
-        vm.prank(unauthorized);
-        lens.file("name", bytes32("HACKED"));
+        // Note: file() function removed - name is now immutable
     }
 
     function test_script_addresses_match() public {

@@ -37,7 +37,7 @@ contract LiveChainlinkIntegrationTest is Test {
                 pip.setPrice(1250000); // 1.25 CANA/USDT
 
                 // Deploy lens with live USDT/USD oracle
-                lens = new MaseerAggregatorLens(address(pip), USDT_USD_ORACLE);
+                lens = new MaseerAggregatorLens(address(pip), USDT_USD_ORACLE, "LIVE/USD@Maseer");
 
                 console2.log("Deployed MaseerAggregatorLens with live USDT/USD oracle");
                 console2.log("USDT/USD Oracle:", USDT_USD_ORACLE);

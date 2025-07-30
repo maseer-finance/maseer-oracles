@@ -56,7 +56,7 @@ contract MorphoCompatibilityTest is Test {
         usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
 
         // Deploy our aggregator
-        aggregator = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle));
+        aggregator = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle), "MORPHO/USD@Maseer");
     }
 
     function test_aggregator_works_as_chainlink_feed() public {
@@ -65,7 +65,7 @@ contract MorphoCompatibilityTest is Test {
         // Test that our aggregator implements AggregatorV3Interface correctly
         assertEq(aggregator.decimals(), 8);
         assertEq(aggregator.version(), 1);
-        assertTrue(bytes(aggregator.description()).length == 0); // Default empty
+        assertTrue(bytes(aggregator.description()).length > 0); // Set in constructor
 
         // Test price data
         int256 price = aggregator.currentAnswer();
@@ -87,7 +87,7 @@ contract MorphoCompatibilityTest is Test {
         address realCanaPip = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7; // Real CANA/USDT pip
         address realUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D; // Real USDT/USD Chainlink oracle
 
-        MaseerAggregatorLens realAggregator = new MaseerAggregatorLens(realCanaPip, realUsdtUsdOracle);
+        MaseerAggregatorLens realAggregator = new MaseerAggregatorLens(realCanaPip, realUsdtUsdOracle, "CANA/USD@Maseer");
         console2.log("Real Aggregator Address:", address(realAggregator));
         console2.log("Real CANA/USDT Pip:", realCanaPip);
         console2.log("Real USDT/USD Oracle:", realUsdtUsdOracle);
@@ -334,7 +334,7 @@ contract MorphoCompatibilityTest is Test {
 
         // Deploy aggregator with REAL USDT/USD oracle
         address realUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
-        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle);
+        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle, "LIVE/USD@Maseer");
 
         pip.setPrice(canaUsdtPrice);
 
@@ -372,7 +372,7 @@ contract MorphoCompatibilityTest is Test {
 
         // Deploy aggregator with REAL USDT/USD oracle
         address realUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
-        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle);
+        MaseerAggregatorLens liveAggregator = new MaseerAggregatorLens(address(pip), realUsdtUsdOracle, "LIVE/USD@Maseer");
 
         // Test first price
         pip.setPrice(price1);
@@ -411,7 +411,7 @@ contract MorphoCompatibilityTest is Test {
         address realCanaPip = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7; // Real CANA/USDT pip
 
         // Create CANA/USD aggregator with REAL pip data
-        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(realCanaPip, liveUsdtUsdOracle);
+        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(realCanaPip, liveUsdtUsdOracle, "CANA/USD@Maseer");
         console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
         console2.log("Real CANA/USDT Pip:", realCanaPip);
         console2.log("USDT/USD Oracle:", liveUsdtUsdOracle);
@@ -500,7 +500,7 @@ contract MorphoCompatibilityTest is Test {
         address liveUsdtUsdOracle = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D; // USDT/USD Chainlink
 
         // Create CANA/USD aggregator with REAL pip data
-        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(canaUsdtPip, liveUsdtUsdOracle);
+        MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(canaUsdtPip, liveUsdtUsdOracle, "CANA/USD@Maseer");
         console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
         console2.log("Real CANA/USDT Pip:", canaUsdtPip);
         console2.log("USDT/USD Oracle:", liveUsdtUsdOracle);

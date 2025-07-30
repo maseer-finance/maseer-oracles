@@ -34,7 +34,7 @@ contract MaseerAggregatorLensTest is Test {
         usdtUsdOracle = new ChainlinkAggregatorMock(8); // 8 decimals for USD pairs
         usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
 
-        pipImpl = address(new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle)));
+        pipImpl = address(new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle), "TEST/USD@Maseer"));
         lens = MaseerAggregatorLens(address(new MaseerProxy(pipImpl)));
         lens.deny(address(this));
     }
@@ -61,7 +61,7 @@ contract MaseerAggregatorLensTest is Test {
         address wrongPip = address(new MockMaseerPrice());
         MockMaseerPrice(wrongPip).setDecimals(18);
         vm.expectRevert(MaseerAggregatorLens.InvalidDecimals.selector);
-        new MaseerAggregatorLens(wrongPip, address(usdtUsdOracle));
+        new MaseerAggregatorLens(wrongPip, address(usdtUsdOracle), "TEST/USD@Maseer");
     }
 
     function test_constructor_sets_usdtUsdOracle() public view {
@@ -211,25 +211,6 @@ contract MaseerAggregatorLensTest is Test {
         lens.getRoundData(999);
     }
 
-    // file Tests
-    function test_file_sets_name() public {
-        vm.prank(pipAuth);
-        lens.file("name", bytes32("TEST_ORACLE"));
-
-        assertEq(lens.description(), "TEST_ORACLE");
-    }
-
-    function test_file_reverts_unauthorized() public {
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, alice));
-        vm.prank(alice);
-        lens.file("name", bytes32("TEST"));
-    }
-
-    function test_file_reverts_unrecognized_param() public {
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.UnrecognizedParam.selector, bytes32("invalid")));
-        vm.prank(pipAuth);
-        lens.file("invalid", bytes32("invalid"));
-    }
 
     // Access Control Tests
     function test_lensWards() public view {
@@ -251,14 +232,12 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function test_description_default() public view {
-        assertEq(lens.description(), "");
+        assertEq(lens.description(), "TEST/USD@Maseer");
     }
 
     // Visual Confirmation Test for GEMUSD
     function test_GEMUSD_price_conversion_visual() public {
-        // Set oracle name to GEMUSD
-        vm.prank(pipAuth);
-        lens.file("name", bytes32("GEMUSD"));
+        // Oracle name is already set in constructor (TEST/USD@Maseer)
 
         // Test various GEM/USDT prices in 6 decimals (pip uses 6 decimals to match USDT)
         // USDT/USD oracle is set to 1.0 in constructor
@@ -392,10 +371,7 @@ contract MaseerAggregatorLensTest is Test {
         vm.prank(unauthorizedUser);
         lens.poke();
 
-        // Test file access control
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorizedUser));
-        vm.prank(unauthorizedUser);
-        lens.file("name", bytes32("TEST"));
+        // Note: file() function removed - name is now immutable
     }
 
     function testFuzz_large_price_values(uint256 price) public {
@@ -481,7 +457,7 @@ contract MaseerAggregatorLensTest is Test {
         ChainlinkAggregatorMock oracle6Dec = new ChainlinkAggregatorMock(6);
         oracle6Dec.setAnswer(1000000); // 1.0 in 6 decimals
 
-        MaseerAggregatorLens lens6Dec = new MaseerAggregatorLens(usdtPip, address(oracle6Dec));
+        MaseerAggregatorLens lens6Dec = new MaseerAggregatorLens(usdtPip, address(oracle6Dec), "TEST6DEC/USD@Maseer");
 
         MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 GEM/USDT
 

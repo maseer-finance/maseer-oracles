@@ -19,7 +19,7 @@ contract OverflowProtectionTest is Test {
         usdtUsdOracle = new ChainlinkAggregatorMock(8);
         usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
         
-        lens = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle));
+        lens = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle), "OVERFLOW/USD@Maseer");
     }
     
     function test_extreme_values_no_overflow() public {
