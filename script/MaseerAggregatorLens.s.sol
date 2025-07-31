@@ -10,16 +10,14 @@ contract MaseerAggregatorLensScript is Script {
     // Mainnet
     address public constant AUTH      = 0xb56F413dbCe352cfd71f221029CFC84580133F66;
     address public constant CLUSDTUSD = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
+    address public constant PIP       = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7;
 
     address public pip;
     address public DEPLOYER;
     address public lensAddress;
 
-    function setUp(address pip_) public {
-        pip = pip_;
-    }
-
     function run() public {
+        pip = PIP;
         vm.startBroadcast();
 
         DEPLOYER = tx.origin;
@@ -55,11 +53,11 @@ contract MaseerAggregatorLensScript is Script {
         // Set up Proxy auth to AUTH
         MaseerProxy(lens).relyProxy(AUTH);
         require(MaseerProxy(lens).wardsProxy(AUTH) == 1, "AUTH must have proxy wards");
-        
+
         // DEPLOYER should not have access to the proxy
         MaseerProxy(lens).denyProxy(DEPLOYER);
         require(MaseerProxy(lens).wardsProxy(DEPLOYER) == 0, "DEPLOYER must not have proxy wards");
-        
+
         // This implementation does not use traditional auth so we need to deny the deployer
         MaseerAggregatorLens(lens).deny(DEPLOYER);
         require(MaseerAggregatorLens(lens).wards(DEPLOYER) == 0, "DEPLOYER must not have lens wards");

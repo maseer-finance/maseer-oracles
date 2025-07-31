@@ -145,7 +145,6 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_deployment() public {
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -157,7 +156,6 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_price_conversion() public {
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -203,7 +201,6 @@ contract MaseerAggregatorLensScriptTest is Test {
             return;
         }
 
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -238,7 +235,6 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_error_conditions() public {
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -268,7 +264,6 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_access_control() public {
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -284,7 +279,6 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_script_addresses_match() public {
-        script.setUp(pip);
         script.run();
 
         address lensFromGetter = script.getLensAddress();
@@ -301,7 +295,6 @@ contract MaseerAggregatorLensScriptTest is Test {
             return;
         }
 
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
@@ -338,7 +331,6 @@ contract MaseerAggregatorLensScriptTest is Test {
             console2.log("Testing against MOCK contracts");
         }
 
-        script.setUp(pip);
         script.run();
 
         address lensAddress = script.getLensAddress();
