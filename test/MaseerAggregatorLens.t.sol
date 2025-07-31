@@ -71,7 +71,7 @@ contract MaseerAggregatorLensTest is Test {
     function test_constructor_reverts_name_too_long() public {
         // Create a string longer than 32 bytes
         string memory longName = "This is a very long name that exceeds thirty-two bytes and should cause revert";
-        
+
         vm.expectRevert(MaseerAggregatorLens.NameTooLong.selector);
         new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle), longName);
     }
@@ -79,7 +79,7 @@ contract MaseerAggregatorLensTest is Test {
     function test_constructor_accepts_32_byte_name() public {
         // Create a string exactly 32 bytes long (should work)
         string memory exactName = "EXACTLY_32_BYTES_LONG_NAME_12345"; // 32 bytes exactly
-        
+
         MaseerAggregatorLens testLens = new MaseerAggregatorLens(usdtPip, address(usdtUsdOracle), exactName);
         assertEq(testLens.description(), exactName);
     }
@@ -387,7 +387,6 @@ contract MaseerAggregatorLensTest is Test {
         vm.prank(unauthorizedUser);
         lens.poke();
 
-        // Note: file() function removed - name is now immutable
     }
 
     function testFuzz_large_price_values(uint256 price) public {

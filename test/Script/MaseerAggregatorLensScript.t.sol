@@ -70,7 +70,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         MaseerAggregatorLens lens = MaseerAggregatorLens(_lens);
 
         // Check basic configuration
-        // NOTE: Description is now set immutably in constructor
+        // NOTE: Description is set immutably in constructor
         assertEq(lens.description(), "CANA/USD@Maseer");
         assertEq(lens.decimals(), 8);
         assertEq(lens.version(), 1);
@@ -130,7 +130,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         // Test that it implements required Chainlink functions
         assertTrue(lens.decimals() == 8);
         assertTrue(lens.version() > 0);
-        // NOTE: Description is now set immutably in constructor
+        // NOTE: Description is set immutably in constructor
         assertTrue(bytes(lens.description()).length > 0);
 
         // Test latestRoundData returns valid data
@@ -281,7 +281,6 @@ contract MaseerAggregatorLensScriptTest is Test {
         vm.prank(unauthorized);
         lens.poke();
 
-        // Note: file() function removed - name is now immutable
     }
 
     function test_script_addresses_match() public {
