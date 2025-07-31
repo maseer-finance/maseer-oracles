@@ -97,7 +97,7 @@ contract LiveChainlinkIntegrationTest is Test {
         console2.log("\n=== Live Integration Test Complete ===");
     }
 
-    function test_live_oracle_properties() public onlyFork {
+    function test_live_oracle_properties() public view onlyFork {
 
         // Verify oracle properties
         assertEq(lens.usdtUsdOracle(), USDT_USD_ORACLE);
@@ -131,6 +131,8 @@ contract LiveChainlinkIntegrationTest is Test {
         assertEq(answer, price);
         assertTrue(startedAt > 0);
         assertTrue(updatedAt > 0);
+        assertEq(roundId, answeredInRound, "roundId should match answeredInRound");
+        assertEq(startedAt, updatedAt, "startedAt should match updatedAt");
 
         console2.log("Live oracle error handling verified");
     }

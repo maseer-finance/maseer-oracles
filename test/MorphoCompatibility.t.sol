@@ -59,7 +59,7 @@ contract MorphoCompatibilityTest is Test {
         aggregator = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle), "MORPHO/USD@Maseer");
     }
 
-    function test_aggregator_works_as_chainlink_feed() public {
+    function test_aggregator_works_as_chainlink_feed() public view {
         console2.log("=== Testing MaseerAggregatorLens as Chainlink Feed ===");
 
         // Test that our aggregator implements AggregatorV3Interface correctly
@@ -76,6 +76,8 @@ contract MorphoCompatibilityTest is Test {
         assertEq(answer, 100000000);
         assertTrue(startedAt > 0);
         assertTrue(updatedAt > 0);
+        assertEq(roundId, answeredInRound, "roundId should match answeredInRound");
+        assertEq(startedAt, updatedAt, "startedAt should match updatedAt");
 
         console2.log("OK Aggregator implements AggregatorV3Interface correctly");
     }
@@ -132,6 +134,7 @@ contract MorphoCompatibilityTest is Test {
         console2.log("Price timestamp:", updatedAt);
         assertTrue(updatedAt > 0, "Should have valid timestamp");
         assertTrue(block.timestamp >= updatedAt, "Timestamp should not be in future");
+        assertEq(startedAt, updatedAt, "startedAt should match updatedAt for live data");
 
         // Test 5: Verify price calculation is working correctly
         // Get raw pip price and USD rate to verify our calculation
@@ -399,6 +402,7 @@ contract MorphoCompatibilityTest is Test {
         (, , uint256 startedAt, uint256 updatedAt, ) = liveAggregator.latestRoundData();
         if (updatedAt > 0) { // If poke() was called
             assertTrue(block.timestamp >= updatedAt, "Timestamp should not be in future");
+            assertEq(startedAt, updatedAt, "startedAt should match updatedAt");
         }
     }
 
@@ -431,7 +435,7 @@ contract MorphoCompatibilityTest is Test {
         MaseerAggregatorLens testAggregator,
         address pipAddress,
         address testUsdtUsdOracle
-    ) internal {
+    ) internal view {
         console2.log("=== Testing Real Aggregator Functionality ===");
 
         int256 currentPrice = testAggregator.currentAnswer();
@@ -459,7 +463,7 @@ contract MorphoCompatibilityTest is Test {
         assertEq(uint256(currentPrice), expectedPrice, "CANA/USD calculation should match manual calculation");
     }
 
-    function _testEthCanaCalculations(address ethUsdOracle, MaseerAggregatorLens canaUsdAggregator) internal {
+    function _testEthCanaCalculations(address ethUsdOracle, MaseerAggregatorLens canaUsdAggregator) internal view {
         console2.log("=== ETH/CANA Price Calculation ===");
 
         AggregatorV3Interface ethFeed = AggregatorV3Interface(ethUsdOracle);
@@ -516,7 +520,7 @@ contract MorphoCompatibilityTest is Test {
         console2.log("Oracles are production-ready for Morpho CANA/USDS markets!");
     }
 
-    function _testCanaUsdsCalculations(address usdsUsdOracle, MaseerAggregatorLens canaUsdAggregator) internal {
+    function _testCanaUsdsCalculations(address usdsUsdOracle, MaseerAggregatorLens canaUsdAggregator) internal view {
         console2.log("=== CANA/USDS Price Calculation ===");
 
         AggregatorV3Interface usdsFeed = AggregatorV3Interface(usdsUsdOracle);
