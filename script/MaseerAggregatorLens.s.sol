@@ -80,9 +80,6 @@ contract MaseerAggregatorLensScript is Script {
         console.log();
     }
 
-    function _stringToBytes32(string memory s) internal pure returns (bytes32) {
-        return bytes32(bytes(s));
-    }
 
     function getLensAddress() external view returns (address) {
         return lensAddress;
