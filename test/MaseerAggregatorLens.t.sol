@@ -494,16 +494,13 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function test_usdtUsd_different_decimals() public {
-        // Test with a USDT/USD oracle that has 6 decimals instead of 8
+        // Test that constructor rejects USDT/USD oracle with non-8 decimals
         ChainlinkAggregatorMock oracle6Dec = new ChainlinkAggregatorMock(6);
         oracle6Dec.setAnswer(1000000); // 1.0 in 6 decimals
 
-        MaseerAggregatorLens lens6Dec = new MaseerAggregatorLens(usdtPip, address(oracle6Dec), "TEST6DEC/USD@Maseer");
-
-        MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 GEM/USDT
-
-        // Calculation: 1000000 * 1000000 * 100 / 1000000 = 100000000
-        assertEq(lens6Dec.currentAnswer(), 100000000);
+        // Should revert with InvalidDecimals when trying to use 6-decimal oracle
+        vm.expectRevert(MaseerAggregatorLens.InvalidDecimals.selector);
+        new MaseerAggregatorLens(usdtPip, address(oracle6Dec), "TEST6DEC/USD@Maseer");
     }
 
     function test_visual_conversion_with_depegging() public {

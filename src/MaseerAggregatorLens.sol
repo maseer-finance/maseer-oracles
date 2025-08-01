@@ -91,15 +91,13 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     uint256 private  constant SCALING_FACTOR    = 100; // 6 decimals to 8 decimals = 10^2
     uint8   private  constant PIP_DECIMALS      = 6;   // Required pip decimals
 
-    bytes32 internal constant _ROUND_SLOT    = keccak256("maseer.aggregator.lens.round");
-    bytes32 internal constant _ANSWER_SLOT   = keccak256("maseer.aggregator.lens.answer");
-    bytes32 internal constant _UPDATED_SLOT  = keccak256("maseer.aggregator.lens.updated");
+    bytes32 internal constant _ROUND_SLOT = keccak256("maseer.aggregator.lens.round");
 
     struct RoundData {
-        int256 answer;
-        uint256 startedAt;
-        uint256 updatedAt;
-        uint80 answeredInRound;
+        int256 answer;          // 32 bytes (slot 1)
+        uint80 answeredInRound; // 10 bytes
+        uint48 startedAt;       // 6 bytes
+        uint48 updatedAt;       // 6 bytes (slot 2 - total 30 bytes)
     }
 
     mapping(uint256 => RoundData) private _rounds;
@@ -269,9 +267,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         // Store historical round data in mapping
         _rounds[newRound] = RoundData({
             answer: int256(convertedPrice),
-            startedAt: block.timestamp,
-            updatedAt: block.timestamp,
-            answeredInRound: newRound
+            answeredInRound: newRound,
+            startedAt: uint48(block.timestamp),
+            updatedAt: uint48(block.timestamp)
         });
 
         // Only update the round slot - mapping stores everything else
