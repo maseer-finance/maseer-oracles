@@ -319,7 +319,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     }
 
     /**
-     * @notice Returns the current round number
+     * @notice Returns the last stored round ID
      * @return The current round ID, incremented each time poke() is called
      * @dev Round starts at 0 when proxy storage is uninitialized, becomes 1 after first poke(), etc.
      */
