@@ -104,11 +104,6 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     event Poke(int256 indexed answer, uint256 indexed timestamp, uint80 indexed roundId);
 
-    modifier lensAuth() {
-        if (_pip.wards(msg.sender) != 1) revert NotAuthorized(msg.sender);
-        _;
-    }
-
     modifier buds() {
         if (_pip.bud(msg.sender) != 1) revert NotAuthorized(msg.sender);
         _;
