@@ -10,6 +10,8 @@ import {IMorphoChainlinkFactory, IMorphoChainlinkOracle} from "./interfaces/IMor
 
 contract MorphoCompatibilityTest is Test {
 
+    address constant ON_CHAIN_BUD = 0xcF4f4eB6715e7C3d2Ef6cec3dFB9215cE865826b;
+
     MaseerAggregatorLens public aggregator;
     MockMaseerPrice public pip;
     ChainlinkAggregatorMock public usdtUsdOracle;
@@ -50,6 +52,7 @@ contract MorphoCompatibilityTest is Test {
         pip = new MockMaseerPrice();
         pip.setDecimals(6);
         pip.setPrice(1000000); // 1.0 CANA per USDT
+        pip.kiss(ON_CHAIN_BUD); // Allow ON_CHAIN_BUD to poke
 
         // Deploy mock USDT/USD oracle
         usdtUsdOracle = new ChainlinkAggregatorMock(8);
@@ -57,6 +60,10 @@ contract MorphoCompatibilityTest is Test {
 
         // Deploy our aggregator
         aggregator = new MaseerAggregatorLens(address(pip), address(usdtUsdOracle), "MORPHO/USD@Maseer");
+
+        // Initialize with one poke for live testing compatibility
+        vm.prank(ON_CHAIN_BUD);
+        aggregator.poke();
     }
 
     function test_aggregator_works_as_chainlink_feed() public view {
@@ -93,6 +100,10 @@ contract MorphoCompatibilityTest is Test {
         console2.log("Real Aggregator Address:", address(realAggregator));
         console2.log("Real CANA/USDT Pip:", realCanaPip);
         console2.log("Real USDT/USD Oracle:", realUsdtUsdOracle);
+
+        // Initialize with one poke using ON_CHAIN_BUD
+        vm.prank(ON_CHAIN_BUD);
+        realAggregator.poke();
 
         // Use real Morpho factory on mainnet fork
         IMorphoChainlinkFactory factory = IMorphoChainlinkFactory(MORPHO_FACTORY);
@@ -341,6 +352,10 @@ contract MorphoCompatibilityTest is Test {
 
         pip.setPrice(canaUsdtPrice);
 
+        // Initialize with one poke using ON_CHAIN_BUD
+        vm.prank(ON_CHAIN_BUD);
+        liveAggregator.poke();
+
         // Get live USDT/USD price
         AggregatorV3Interface usdtOracle = AggregatorV3Interface(realUsdtUsdOracle);
         (, int256 liveUsdtUsdPrice, , , ) = usdtOracle.latestRoundData();
@@ -379,6 +394,10 @@ contract MorphoCompatibilityTest is Test {
 
         // Test first price
         pip.setPrice(price1);
+
+        // Initialize with one poke using ON_CHAIN_BUD
+        vm.prank(ON_CHAIN_BUD);
+        liveAggregator.poke();
         int256 result1 = liveAggregator.currentAnswer();
         assertTrue(result1 > 0, "Should handle diverse price ranges with live oracle");
 
@@ -416,6 +435,11 @@ contract MorphoCompatibilityTest is Test {
 
         // Create CANA/USD aggregator with REAL pip data
         MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(realCanaPip, liveUsdtUsdOracle, "CANA/USD@Maseer");
+
+        // Initialize with one poke using ON_CHAIN_BUD
+        vm.prank(ON_CHAIN_BUD);
+        realCanaUsdAggregator.poke();
+
         console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
         console2.log("Real CANA/USDT Pip:", realCanaPip);
         console2.log("USDT/USD Oracle:", liveUsdtUsdOracle);
@@ -505,6 +529,11 @@ contract MorphoCompatibilityTest is Test {
 
         // Create CANA/USD aggregator with REAL pip data
         MaseerAggregatorLens realCanaUsdAggregator = new MaseerAggregatorLens(canaUsdtPip, liveUsdtUsdOracle, "CANA/USD@Maseer");
+
+        // Initialize with one poke using ON_CHAIN_BUD
+        vm.prank(ON_CHAIN_BUD);
+        realCanaUsdAggregator.poke();
+
         console2.log("Real CANA/USD Aggregator Address:", address(realCanaUsdAggregator));
         console2.log("Real CANA/USDT Pip:", canaUsdtPip);
         console2.log("USDT/USD Oracle:", liveUsdtUsdOracle);

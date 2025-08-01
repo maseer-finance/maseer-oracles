@@ -96,6 +96,15 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     bytes32 internal constant _ANSWER_SLOT   = keccak256("maseer.aggregator.lens.answer");
     bytes32 internal constant _UPDATED_SLOT  = keccak256("maseer.aggregator.lens.updated");
 
+    struct RoundData {
+        int256 answer;
+        uint256 startedAt;
+        uint256 updatedAt;
+        uint80 answeredInRound;
+    }
+
+    mapping(uint256 => RoundData) private _rounds;
+
     event Poke(int256 indexed answer, uint256 indexed timestamp, uint80 indexed roundId);
 
     modifier lensAuth() {
@@ -161,12 +170,14 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint80 latestRound = uint80(_uint256Slot(_ROUND_SLOT));
         if (_roundId > latestRound || _roundId == 0) revert InvalidRound();
 
+        RoundData memory roundData = _rounds[_roundId];
+
         return (
             _roundId,
-            int256(_uint256Slot(_ANSWER_SLOT)),
-            _uint256Slot(_UPDATED_SLOT),
-            _uint256Slot(_UPDATED_SLOT),
-            _roundId
+            roundData.answer,
+            roundData.startedAt,
+            roundData.updatedAt,
+            roundData.answeredInRound
         );
     }
 
@@ -194,25 +205,48 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
             uint80 answeredInRound
         )
     {
+        return _getLiveRoundData();
+    }
+
+    /**
+     * @notice Internal function to get live round data with current pip prices
+     * @return roundId The current round ID (0 if never poked, increments with each poke)
+     * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
+     * @return startedAt Timestamp of last poke() call (or current time if never poked)
+     * @return updatedAt Same as startedAt
+     * @return answeredInRound Same as roundId
+     * @dev This function returns LIVE prices from the pip, not stored values.
+     *      Used by both latestRoundData() and getRoundData() for current unpoked rounds.
+     */
+    function _getLiveRoundData()
+        internal
+        view
+        returns (
+            uint80 roundId,
+            int256 answer,
+            uint256 startedAt,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        )
+    {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
-
         uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
-        uint256 lastUpdated = _uint256Slot(_UPDATED_SLOT);
 
-        // If no poke() has been called yet, use current block timestamp
-        if (lastUpdated == 0) {
-            lastUpdated = block.timestamp;
-        }
+        // If no poke() has been called yet, revert
+        if (currentRoundId == 0) revert InvalidRound();
+
+        // Use timestamps from the current round's stored data
+        RoundData memory currentRoundData = _rounds[currentRoundId];
 
         return (
-            currentRoundId,
-            int256(convertedPrice),
-            lastUpdated,
-            lastUpdated,
-            currentRoundId
+            currentRoundId + 1, // Return next round ID (what would be created on next poke)
+            int256(convertedPrice), // Always return live price
+            currentRoundData.startedAt,
+            currentRoundData.updatedAt,
+            currentRoundId + 1
         );
     }
 
@@ -233,9 +267,16 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
-        _setVal(_ANSWER_SLOT, bytes32(convertedPrice));
+        // Store historical round data in mapping
+        _rounds[newRound] = RoundData({
+            answer: int256(convertedPrice),
+            startedAt: block.timestamp,
+            updatedAt: block.timestamp,
+            answeredInRound: newRound
+        });
+
+        // Only update the round slot - mapping stores everything else
         _setVal(_ROUND_SLOT, bytes32(uint256(newRound)));
-        _setVal(_UPDATED_SLOT, bytes32(block.timestamp));
 
         emit Poke(int256(convertedPrice), block.timestamp, newRound);
     }

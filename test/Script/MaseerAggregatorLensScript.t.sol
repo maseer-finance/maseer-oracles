@@ -12,6 +12,7 @@ contract MaseerAggregatorLensScriptTest is Test {
     // Real mainnet addresses
     address constant REAL_CANA_PIP = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7;
     address constant REAL_USDT_USD_ORACLE = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
+    address constant ON_CHAIN_BUD = 0xcF4f4eB6715e7C3d2Ef6cec3dFB9215cE865826b;
     address public pip;
     ChainlinkAggregatorMock public usdtUsdOracle;
     MaseerAggregatorLensScript public script;
@@ -43,6 +44,7 @@ contract MaseerAggregatorLensScriptTest is Test {
             MockMaseerPrice(pip).setDecimals(6);
             MockMaseerPrice(pip).setPrice(1000000); // 1.0 CANA per USDT
             MockMaseerPrice(pip).setName("CANA/USD@Maseer");
+            MockMaseerPrice(pip).kiss(ON_CHAIN_BUD); // Allow ON_CHAIN_BUD to poke
 
             usdtUsdOracle = new ChainlinkAggregatorMock(8);
             usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
@@ -64,6 +66,21 @@ contract MaseerAggregatorLensScriptTest is Test {
         }
 
         script = new MaseerAggregatorLensScript();
+    }
+
+    function pokeDeployedLens() internal {
+        address lensAddress = script.getLensAddress();
+        MaseerAggregatorLens lens = MaseerAggregatorLens(lensAddress);
+
+        if (useFork) {
+            // For fork tests, use ON_CHAIN_BUD
+            vm.prank(ON_CHAIN_BUD);
+        } else {
+            // For mock tests, give permission to this contract and poke
+            MockMaseerPrice(pip).kiss(address(this));
+            // Use this contract as the poker
+        }
+        lens.poke();
     }
 
     function _valid_CANAUSD_lens(address _lens) internal view {
@@ -91,16 +108,17 @@ contract MaseerAggregatorLensScriptTest is Test {
 
         // Check latestRoundData works
         (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) = lens.latestRoundData();
-        assertEq(roundId, 0); // Uninitialized storage
+        // After pokeDeployedLens, current round is 1, so latestRoundData returns next round (2)
+        assertEq(roundId, 2, "latestRoundData should return next round after poke");
         if (!useFork) {
             assertEq(answer, 100000000); // Mock price
         } else {
             assertTrue(answer > 0, "Answer should be positive");
             assertEq(answer, currentPrice); // Should match currentAnswer
         }
-        assertEq(startedAt, block.timestamp);
-        assertEq(updatedAt, block.timestamp);
-        assertEq(answeredInRound, 0);
+        assertTrue(startedAt > 0, "startedAt should be positive after poke");
+        assertTrue(updatedAt > 0, "updatedAt should be positive after poke");
+        assertEq(answeredInRound, 2, "answeredInRound should match roundId");
     }
 
     function _correct_access_control(address _lens) internal view {
@@ -146,6 +164,7 @@ contract MaseerAggregatorLensScriptTest is Test {
 
     function test_script_deployment() public {
         script.run();
+        pokeDeployedLens(); // Initialize with one poke
 
         address lensAddress = script.getLensAddress();
         assertTrue(lensAddress != address(0));
@@ -157,6 +176,7 @@ contract MaseerAggregatorLensScriptTest is Test {
 
     function test_deployed_lens_price_conversion() public {
         script.run();
+        pokeDeployedLens(); // Initialize with one poke
 
         address lensAddress = script.getLensAddress();
         MaseerAggregatorLens lens = MaseerAggregatorLens(lensAddress);
@@ -296,6 +316,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         }
 
         script.run();
+        pokeDeployedLens(); // Initialize with one poke
 
         address lensAddress = script.getLensAddress();
         MaseerAggregatorLens lens = MaseerAggregatorLens(lensAddress);

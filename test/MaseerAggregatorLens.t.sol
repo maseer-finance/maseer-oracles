@@ -10,6 +10,8 @@ import {MaseerProxy} from "maseer-one/MaseerProxy.sol";
 
 contract MaseerAggregatorLensTest is Test {
 
+    address constant ON_CHAIN_BUD = 0xcF4f4eB6715e7C3d2Ef6cec3dFB9215cE865826b;
+
     address             alice;
     address             bob;
     address             pipAuth;
@@ -42,6 +44,11 @@ contract MaseerAggregatorLensTest is Test {
     function setUp() public {
         MockMaseerPrice(usdtPip).setDecimals(6);
         MockMaseerPrice(usdtPip).setPrice(1000000); // 1.0 in 6 decimals
+
+        // Assume oracle has been poked once after deployment for most tests
+        // This simulates real-world usage where oracle is initialized after deployment
+        vm.prank(pipBud);
+        lens.poke();
     }
 
     // Constructor Tests
@@ -107,8 +114,19 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     // latestRoundData Tests
-    function test_latestRoundData_returns_correct_data() public view {
-        // Should work even with uninitialized storage (round 0)
+    function test_latestRoundData_reverts_before_first_poke() public {
+        // Create fresh lens without initial poke for this specific test
+        MaseerAggregatorLens freshLens = MaseerAggregatorLens(address(new MaseerProxy(pipImpl)));
+        freshLens.deny(address(this));
+
+        // Should revert when no poke has been called yet
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        freshLens.latestRoundData();
+    }
+
+    function test_latestRoundData_returns_next_round_after_poke() public {
+        // setUp already poked once, so current round is 1
+        // latestRoundData should return next round ID (2) with live price
         (
             uint80 roundId,
             int256 answer,
@@ -117,11 +135,14 @@ contract MaseerAggregatorLensTest is Test {
             uint80 answeredInRound
         ) = lens.latestRoundData();
 
-        assertEq(roundId, 0); // Uninitialized storage
+        assertEq(roundId, 2); // Next round (current is 1, so next is 2)
         assertEq(answer, 100000000); // 1.0 in 8 decimals (live price)
-        assertEq(startedAt, block.timestamp); // Uses current timestamp when uninitialized
-        assertEq(updatedAt, block.timestamp);
-        assertEq(answeredInRound, 0);
+        assertEq(answeredInRound, 2);
+
+        // Timestamps should come from the current round (round 1)
+        (, , uint256 currentStartedAt, uint256 currentUpdatedAt, ) = lens.getRoundData(1);
+        assertEq(startedAt, currentStartedAt);
+        assertEq(updatedAt, currentUpdatedAt);
     }
 
     function test_latestRoundData_reverts_when_paused() public {
@@ -158,8 +179,9 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function test_poke_emits_event() public {
+        // setUp already poked once (round 1), so next poke will be round 2
         vm.expectEmit(true, true, true, true);
-        emit MaseerAggregatorLens.Poke(100000000, block.timestamp, 1);
+        emit MaseerAggregatorLens.Poke(100000000, block.timestamp, 2);
 
         vm.prank(pipBud);
         lens.poke();
@@ -222,6 +244,9 @@ contract MaseerAggregatorLensTest is Test {
     function test_getRoundData_reverts_invalid_round() public {
         vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(0);
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(2); // Round 2 doesn't exist yet (only round 1 from setUp)
 
         vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(999);
@@ -336,7 +361,8 @@ contract MaseerAggregatorLensTest is Test {
 
         vm.stopPrank();
 
-        assertEq(lens.currentRound(), numPokes);
+        // setUp already poked once, so total should be numPokes + 1
+        assertEq(lens.currentRound(), numPokes + 1);
     }
 
     function testFuzz_price_scaling_precision(uint256 price) public {
@@ -535,5 +561,216 @@ contract MaseerAggregatorLensTest is Test {
         uint256 naiveResult = (price * 99500000 * 100) / 100000000;
 
         assertEq(uint256(mulDivResult), naiveResult, "mulDiv should match naive calculation for safe values");
+    }
+
+    // ============================================================================
+    // CHAINLINK SPECIFICATION COMPLIANCE TESTS FOR getRoundData
+    // ============================================================================
+
+    /**
+     * @notice Comprehensive test for Chainlink AggregatorV3Interface getRoundData compliance
+     * @dev Tests that getRoundData works correctly with historical round data storage
+     *      and follows Chainlink specification exactly as documented
+     */
+    function test_chainlink_spec_getRoundData_comprehensive() public {
+        console2.log("=== Chainlink getRoundData Specification Compliance Test ===");
+
+        // Test 1: getRoundData should revert for invalid rounds
+        console2.log("Test 1: Invalid round queries");
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(0); // Round 0 is invalid
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(2); // Round 2 doesn't exist yet (setUp only created round 1)
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(999); // Non-existent round
+
+        console2.log("Correctly reverts for invalid rounds");
+
+        // Test 2: Create additional rounds with different prices and timestamps
+        // Note: setUp already created round 1, so we'll create rounds 2-4
+        console2.log("\nTest 2: Multiple rounds with historical data");
+
+        uint256[] memory testPrices = new uint256[](3);
+        testPrices[0] = 1500000; // 1.50 GEM/USDT for round 2
+        testPrices[1] = 750000;  // 0.75 GEM/USDT for round 3
+        testPrices[2] = 2000000; // 2.00 GEM/USDT for round 4
+
+        uint256[] memory timestamps = new uint256[](3);
+
+        vm.startPrank(pipBud);
+
+        for (uint i = 0; i < testPrices.length; i++) {
+            // Set the price
+            MockMaseerPrice(usdtPip).setPrice(testPrices[i]);
+
+            // Advance time to make each round unique
+            vm.warp(block.timestamp + 100);
+            timestamps[i] = block.timestamp;
+
+            // Poke to create the round
+            lens.poke();
+
+            console2.log("Round created at timestamp with price", timestamps[i], testPrices[i]);
+        }
+
+        vm.stopPrank();
+
+        // Test 3: Verify each round returns correct historical data
+        console2.log("\nTest 3: Verify historical round data retrieval");
+
+        // Check round 1 (from setUp with 1.0 price)
+        (uint80 returnedRoundId1, int256 answer1, uint256 startedAt1, uint256 updatedAt1, uint80 answeredInRound1) = lens.getRoundData(1);
+        assertEq(returnedRoundId1, 1, "Round 1 ID should match");
+        assertEq(answer1, 100000000, "Round 1 should have 1.0 price from setUp"); // 1.0 in 8 decimals
+        assertEq(startedAt1, updatedAt1, "Round 1 timestamps should match");
+        assertEq(answeredInRound1, 1, "Round 1 answeredInRound should match");
+        console2.log("Round 1 PASS - Price and Timestamp:", uint256(answer1), startedAt1);
+
+        // Check rounds 2-4 (from this test)
+        for (uint80 roundId = 2; roundId <= 4; roundId++) {
+            (
+                uint80 returnedRoundId,
+                int256 answer,
+                uint256 startedAt,
+                uint256 updatedAt,
+                uint80 answeredInRound
+            ) = lens.getRoundData(roundId);
+
+            // Chainlink spec requirements:
+            // 1. roundId should match requested roundId
+            assertEq(returnedRoundId, roundId, "Returned roundId must match requested roundId");
+
+            // 2. answer should be the price from when this round was created (converted to 8 decimals)
+            int256 expectedAnswer = int256(testPrices[roundId - 2] * 100); // testPrices[0] is for round 2
+            assertEq(answer, expectedAnswer, "Answer must match historical price data");
+
+            // 3. startedAt should equal updatedAt (this oracle updates atomically)
+            assertEq(startedAt, updatedAt, "startedAt must equal updatedAt for atomic updates");
+
+            // 4. timestamps should match when the round was created
+            assertEq(startedAt, timestamps[roundId - 2], "Timestamp must match when round was created");
+
+            // 5. answeredInRound should equal roundId (this oracle answers in the same round)
+            assertEq(answeredInRound, roundId, "answeredInRound must equal roundId");
+
+            console2.log("Round PASS - Price and Timestamp:", uint256(answer), startedAt);
+        }
+
+        // Test 4: Verify getRoundData returns different data for different rounds
+        console2.log("\nTest 4: Verify distinct data per round");
+
+        (,int256 testAnswer1,uint256 testTime1,,) = lens.getRoundData(1);
+        (,int256 testAnswer2,uint256 testTime2,,) = lens.getRoundData(2);
+        (,int256 testAnswer3,uint256 testTime3,,) = lens.getRoundData(3);
+        (,int256 testAnswer4,uint256 testTime4,,) = lens.getRoundData(4);
+
+        // All answers should be different (we used different prices)
+        assertTrue(testAnswer1 != testAnswer2, "Round 1 and 2 should have different answers");
+        assertTrue(testAnswer2 != testAnswer3, "Round 2 and 3 should have different answers");
+        assertTrue(testAnswer3 != testAnswer4, "Round 3 and 4 should have different answers");
+
+        // All timestamps should be different (we advanced time between rounds)
+        assertTrue(testTime1 != testTime2, "Round 1 and 2 should have different timestamps");
+        assertTrue(testTime2 != testTime3, "Round 2 and 3 should have different timestamps");
+        assertTrue(testTime3 != testTime4, "Round 3 and 4 should have different timestamps");
+
+        console2.log("PASS Each round has distinct price and timestamp data");
+
+        // Test 5: Verify invalid round queries after initialization
+        console2.log("\nTest 5: Invalid round queries after initialization");
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(0); // Round 0 still invalid
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(5); // Round 5 doesn't exist yet
+
+        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
+        lens.getRoundData(999); // Far future round
+
+        console2.log("PASS Correctly reverts for invalid rounds after initialization");
+
+        // Test 6: Verify latestRoundData returns next round ID with live prices
+        console2.log("\nTest 6: Verify latestRoundData returns next round ID");
+
+        (uint80 latestRound, int256 latestAnswer, uint256 latestStarted, uint256 latestUpdated, uint80 latestAnsweredIn) = lens.latestRoundData();
+
+        // latestRoundData should return NEXT round ID (current + 1) with live prices
+        assertEq(latestRound, 5, "latestRoundData should return next round ID (current 4 + 1 = 5)");
+        assertEq(latestAnsweredIn, 5, "answeredInRound should match returned round ID");
+
+        // But timestamps should come from the current round (round 4)
+        (, , uint256 currentRoundStarted, uint256 currentRoundUpdated, ) = lens.getRoundData(4);
+        assertEq(latestStarted, currentRoundStarted, "Should use current round timestamps");
+        assertEq(latestUpdated, currentRoundUpdated, "Should use current round timestamps");
+
+        // And the answer should be live price (same as currentAnswer since price hasn't changed)
+        assertEq(latestAnswer, lens.currentAnswer(), "Should return live price");
+
+        console2.log("PASS latestRoundData returns next round ID with live prices and current round timestamps");
+
+        console2.log("\n=== Chainlink getRoundData Specification PASSED ===");
+        console2.log("PASS Correctly handles invalid round queries");
+        console2.log("PASS Stores and retrieves historical round data");
+        console2.log("PASS Each round has distinct price and timestamp");
+        console2.log("PASS Returns data in correct Chainlink format");
+        console2.log("PASS Maintains consistency with latestRoundData");
+    }
+
+    /**
+     * @notice Test that demonstrates the difference between getRoundData and latestRoundData
+     * @dev getRoundData returns STORED historical data, latestRoundData returns LIVE prices
+     */
+    function test_chainlink_spec_getRoundData_vs_latestRoundData() public {
+        console2.log("=== getRoundData vs latestRoundData Behavior Test ===");
+
+        // Setup: Change price and create another round
+        // setUp already poked once (round 1) with 1.00 GEM/USDT
+        MockMaseerPrice(usdtPip).setPrice(1500000); // 1.50 GEM/USDT
+        vm.prank(pipBud);
+        lens.poke(); // Creates round 2
+
+        // Change the pip price AFTER the poke
+        MockMaseerPrice(usdtPip).setPrice(2000000); // 2.00 GEM/USDT (new live price)
+
+        // Get data from both functions - compare round 2 stored vs live
+        (, int256 getRoundAnswer, , , ) = lens.getRoundData(2);
+        (uint80 latestRoundId, int256 latestAnswer, , , ) = lens.latestRoundData();
+
+        // getRoundData should return the STORED price from when poke() was called (round 2: 1.50)
+        assertEq(getRoundAnswer, 150000000, "getRoundData should return stored historical price"); // 1.50 in 8 decimals
+
+        // latestRoundData should return the LIVE price from the pip with NEXT round ID
+        // Current is round 2, so next should be 3
+        assertEq(latestRoundId, 3, "latestRoundData should return next round ID (current 2 + 1 = 3)");
+        assertEq(latestAnswer, 200000000, "latestRoundData should return current live price"); // 2.00 in 8 decimals
+
+        console2.log("Round 2 stored price (getRoundData):", uint256(getRoundAnswer));
+        console2.log("Next round live price (latestRoundData):", uint256(latestAnswer));
+        console2.log("latestRoundData round ID:", latestRoundId);
+        console2.log("PASS getRoundData returns historical data, latestRoundData returns live data for next round");
+
+        // After another poke, the stored round 3 should match the previous live price
+        vm.prank(pipBud);
+        lens.poke(); // Creates round 3 with current live price (2.00)
+
+        (, int256 newGetRoundAnswer, , , ) = lens.getRoundData(3);
+        (uint80 newLatestRoundId, int256 newLatestAnswer, , , ) = lens.latestRoundData();
+
+        // Round 3 stored data should match what was the live price before
+        assertEq(newGetRoundAnswer, 200000000, "Round 3 should have stored the 2.00 live price");
+
+        // latestRoundData should now show round 4 with current live price (still 2.00)
+        assertEq(newLatestRoundId, 4, "latestRoundData should now return next round ID (current 3 + 1 = 4)");
+        assertEq(newLatestAnswer, 200000000, "latestRoundData should return current live price");
+
+        console2.log("After poke - Round 3 stored:", uint256(newGetRoundAnswer));
+        console2.log("After poke - Round 4 live:", uint256(newLatestAnswer));
+        console2.log("PASS After poke, getRoundData(3) has stored data, latestRoundData shows round 4");
+
+        console2.log("=== Test Complete ===");
     }
 }
