@@ -81,10 +81,11 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     /// @notice Thrown when the name string is too long to fit in bytes32
     error NameTooLong();
 
-    Pip private immutable _pip;
+    Pip                   private immutable _pip;
     AggregatorV3Interface private immutable _usdtUsdOracle;
+
     bytes32 private immutable _name;
-    uint8 private immutable _usdtUsdDecimals;
+    uint8   private immutable _usdtUsdDecimals;
 
     uint8   public   constant override decimals = 8;
     uint256 public   constant override version  = 1;
