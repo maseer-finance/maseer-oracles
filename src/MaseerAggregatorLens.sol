@@ -85,7 +85,6 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     AggregatorV3Interface private immutable _usdtUsdOracle;
 
     bytes32 private immutable _name;
-    uint8   private immutable _usdtUsdDecimals;
 
     uint8   public   constant override decimals = 8;
     uint256 public   constant override version  = 1;
@@ -131,7 +130,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         if (bytes(name_).length > 32) revert NameTooLong();
         _name = bytes32(bytes(name_));
         if (_pip.decimals() != PIP_DECIMALS) revert InvalidDecimals();
-        _usdtUsdDecimals = _usdtUsdOracle.decimals();
+        if (_usdtUsdOracle.decimals() != decimals) revert InvalidDecimals();
     }
 
     /**
@@ -368,7 +367,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         return mulDiv(
             gemUsdtPrice * uint256(usdtUsdPrice),
             SCALING_FACTOR,
-            10 ** _usdtUsdDecimals
+            10 ** decimals
         );
     }
 }

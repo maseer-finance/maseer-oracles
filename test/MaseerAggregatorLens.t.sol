@@ -124,7 +124,7 @@ contract MaseerAggregatorLensTest is Test {
         freshLens.latestRoundData();
     }
 
-    function test_latestRoundData_returns_next_round_after_poke() public {
+    function test_latestRoundData_returns_next_round_after_poke() public view {
         // setUp already poked once, so current round is 1
         // latestRoundData should return next round ID (2) with live price
         (
