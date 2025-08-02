@@ -97,7 +97,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         int256 answer;          // 32 bytes (slot 1)
         uint80 answeredInRound; // 10 bytes
         uint48 startedAt;       // 6 bytes
-        uint48 updatedAt;       // 6 bytes (slot 2 - total 30 bytes)
+        uint48 updatedAt;       // 6 bytes (slot 2)
     }
 
     mapping(uint256 => RoundData) private _rounds;
