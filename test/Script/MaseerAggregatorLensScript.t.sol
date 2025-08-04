@@ -44,7 +44,6 @@ contract MaseerAggregatorLensScriptTest is Test {
             MockMaseerPrice(pip).setDecimals(6);
             MockMaseerPrice(pip).setPrice(1000000); // 1.0 CANA per USDT
             MockMaseerPrice(pip).setName("CANA/USD@Maseer");
-            MockMaseerPrice(pip).kiss(ON_CHAIN_BUD); // Allow ON_CHAIN_BUD to poke
 
             usdtUsdOracle = new ChainlinkAggregatorMock(8);
             usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
@@ -283,20 +282,6 @@ contract MaseerAggregatorLensScriptTest is Test {
         lens.getRoundData(999);
     }
 
-    function test_deployed_lens_access_control() public {
-        script.run();
-
-        address lensAddress = script.getLensAddress();
-        MaseerAggregatorLens lens = MaseerAggregatorLens(lensAddress);
-
-        address unauthorized = makeAddr("unauthorized");
-
-        // Test unauthorized poke
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorized));
-        vm.prank(unauthorized);
-        lens.poke();
-
-    }
 
     function test_script_addresses_match() public {
         script.run();

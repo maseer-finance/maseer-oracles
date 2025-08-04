@@ -47,7 +47,6 @@ contract MaseerAggregatorLensTest is Test {
 
         // Assume oracle has been poked once after deployment for most tests
         // This simulates real-world usage where oracle is initialized after deployment
-        vm.prank(pipBud);
         lens.poke();
     }
 
@@ -152,7 +151,6 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function test_latestRoundData_uses_poke_timestamp() public {
-        vm.prank(pipBud);
         lens.poke();
 
         uint256 pokeTime = block.timestamp;
@@ -167,12 +165,10 @@ contract MaseerAggregatorLensTest is Test {
     // poke Tests
     function test_poke_updates_round_and_timestamp() public {
         // Initialize first
-        vm.prank(pipBud);
         lens.poke();
 
         uint80 initialRound = lens.currentRound();
 
-        vm.prank(pipBud);
         lens.poke();
 
         assertEq(lens.currentRound(), initialRound + 1);
@@ -183,27 +179,19 @@ contract MaseerAggregatorLensTest is Test {
         vm.expectEmit(true, true, true, true);
         emit MaseerAggregatorLens.Poke(100000000, block.timestamp, 2);
 
-        vm.prank(pipBud);
         lens.poke();
     }
 
-    function test_poke_reverts_unauthorized() public {
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, alice));
-        vm.prank(alice);
-        lens.poke();
-    }
 
     function test_poke_reverts_when_pip_zero() public {
         MockMaseerPrice(usdtPip).setPrice(0);
         vm.expectRevert(MaseerAggregatorLens.OraclePaused.selector);
-        vm.prank(pipBud);
         lens.poke();
     }
 
     // getRoundData Tests
     function test_getRoundData_current_round() public {
         // Initialize storage first
-        vm.prank(pipBud);
         lens.poke();
 
         (
@@ -221,11 +209,9 @@ contract MaseerAggregatorLensTest is Test {
 
     function test_getRoundData_after_poke() public {
         // First poke to initialize
-        vm.prank(pipBud);
         lens.poke();
 
         // Second poke to increment round
-        vm.prank(pipBud);
         lens.poke();
 
         (
@@ -341,7 +327,6 @@ contract MaseerAggregatorLensTest is Test {
 
         MockMaseerPrice(usdtPip).setPrice(price);
 
-        vm.prank(pipBud);
         lens.poke();
 
         int256 currentAnswer = lens.currentAnswer();
@@ -398,22 +383,6 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(answeredInRound, queryRound);
     }
 
-    function testFuzz_access_control_unauthorized(address unauthorizedUser) public {
-        vm.assume(unauthorizedUser != pipAuth);
-        vm.assume(unauthorizedUser != pipBud);
-        vm.assume(unauthorizedUser != address(0));
-        vm.assume(unauthorizedUser != address(this));
-
-        // Also ensure the address doesn't have any permissions on the pip
-        vm.assume(MockMaseerPrice(usdtPip).wards(unauthorizedUser) == 0);
-        vm.assume(MockMaseerPrice(usdtPip).bud(unauthorizedUser) == 0);
-
-        // Test poke access control
-        vm.expectRevert(abi.encodeWithSelector(MaseerImplementation.NotAuthorized.selector, unauthorizedUser));
-        vm.prank(unauthorizedUser);
-        lens.poke();
-
-    }
 
     function testFuzz_large_price_values(uint256 price) public {
         // Test with very large prices - prb-math mulDiv handles extreme values safely
@@ -433,7 +402,6 @@ contract MaseerAggregatorLensTest is Test {
 
         vm.warp(timeWarp);
 
-        vm.prank(pipBud);
         lens.poke();
 
         (, , uint256 startedAt, uint256 updatedAt, ) = lens.latestRoundData();
@@ -727,7 +695,6 @@ contract MaseerAggregatorLensTest is Test {
         // Setup: Change price and create another round
         // setUp already poked once (round 1) with 1.00 GEM/USDT
         MockMaseerPrice(usdtPip).setPrice(1500000); // 1.50 GEM/USDT
-        vm.prank(pipBud);
         lens.poke(); // Creates round 2
 
         // Change the pip price AFTER the poke
@@ -751,7 +718,6 @@ contract MaseerAggregatorLensTest is Test {
         console2.log("PASS getRoundData returns historical data, latestRoundData returns live data for next round");
 
         // After another poke, the stored round 3 should match the previous live price
-        vm.prank(pipBud);
         lens.poke(); // Creates round 3 with current live price (2.00)
 
         (, int256 newGetRoundAnswer, , , ) = lens.getRoundData(3);

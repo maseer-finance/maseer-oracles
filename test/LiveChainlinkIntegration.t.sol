@@ -9,7 +9,6 @@ contract LiveChainlinkIntegrationTest is Test {
 
     // Live Chainlink USDT/USD oracle address on mainnet
     address constant USDT_USD_ORACLE = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
-    address constant ON_CHAIN_BUD = 0xcF4f4eB6715e7C3d2Ef6cec3dFB9215cE865826b;
 
     MaseerAggregatorLens public lens;
     MockMaseerPrice public pip;
@@ -36,13 +35,11 @@ contract LiveChainlinkIntegrationTest is Test {
                 pip = new MockMaseerPrice();
                 pip.setDecimals(6);
                 pip.setPrice(1250000); // 1.25 CANA/USDT
-                pip.kiss(ON_CHAIN_BUD); // Allow ON_CHAIN_BUD to poke
 
                 // Deploy lens with live USDT/USD oracle
                 lens = new MaseerAggregatorLens(address(pip), USDT_USD_ORACLE, "LIVE/USD@Maseer");
 
-                // Initialize with one poke using ON_CHAIN_BUD for live testing
-                vm.prank(ON_CHAIN_BUD);
+                // Initialize with one poke for live testing
                 lens.poke();
 
                 console2.log("Deployed MaseerAggregatorLens with live USDT/USD oracle");

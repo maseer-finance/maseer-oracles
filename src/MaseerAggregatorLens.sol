@@ -251,7 +251,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      *      On first call, initializes round from 0 to 1.
      * @custom:emits Poke event with the stored price, timestamp, and new round ID
      */
-    function poke() external buds {
+    function poke() external {
         uint256 pipValue = _pip.read();
         if (pipValue == 0) revert OraclePaused();
 
