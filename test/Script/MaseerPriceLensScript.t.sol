@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.13;
 
 import {Test, console2} from "forge-std/Test.sol";
@@ -16,7 +16,7 @@ contract MaseerPriceLensScriptTest is Test {
         MockMaseerPrice(pip).setDecimals(6);
         MockMaseerPrice(pip).setPrice(1000000);
         MockMaseerPrice(pip).setName("TEST/USD");
-        
+
         script = new MaseerPriceLensScript();
         MockMaseerPrice(pip).rely(tx.origin);
     }
@@ -34,42 +34,42 @@ contract MaseerPriceLensScriptTest is Test {
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_USDe_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/USDe");
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_DAI_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/DAI");
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_USD1_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/USD1");
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_USDtb_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/USDtb");
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_FDUSD_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/FDUSD");
         assertEq(lens.decimals(), 18);
         assertEq(lens.pip(), pip);
     }
-    
+
     function _valid_PYUSD_lens(address _lens) internal view {
         MaseerPriceLens lens = MaseerPriceLens(_lens);
         assertEq(lens.name(), "USDT/PYUSD");
@@ -113,7 +113,7 @@ contract MaseerPriceLensScriptTest is Test {
     }
 
     function test_script_run_USDC() public {
-        
+
         script.setUp(pip);
         script.run(0);
 

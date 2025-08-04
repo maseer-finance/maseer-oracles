@@ -6,7 +6,8 @@ import {Test, console2} from "forge-std/Test.sol";
 import {MaseerAggregatorLens, AggregatorV3Interface} from "../src/MaseerAggregatorLens.sol";
 import {MockMaseerPrice} from "./mocks/MockMaseerPrice.sol";
 import {ChainlinkAggregatorMock} from "./mocks/ChainlinkAggregatorMock.sol";
-import {IMorphoChainlinkFactory, IMorphoChainlinkOracle} from "./interfaces/IMorphoChainlinkFactory.sol";
+import {IMorphoChainlinkFactory} from "./interfaces/IMorphoChainlinkFactory.sol";
+import {IMorphoChainlinkOracle} from "./interfaces/IMorphoChainlinkOracle.sol";
 
 contract MorphoCompatibilityTest is Test {
 

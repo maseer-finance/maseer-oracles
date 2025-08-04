@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
 /**
@@ -23,11 +23,3 @@ interface IMorphoChainlinkFactory {
     ) external returns (address oracle);
 }
 
-/**
- * @title IMorphoChainlinkOracle
- * @notice Interface for the created oracle to test price retrieval
- */
-interface IMorphoChainlinkOracle {
-    function price() external view returns (uint256);
-    function ORACLE_PRICE_SCALE() external view returns (uint256);
-}
