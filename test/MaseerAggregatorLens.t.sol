@@ -113,14 +113,19 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     // latestRoundData Tests
-    function test_latestRoundData_reverts_before_first_poke() public {
+    function test_latestRoundData_works_before_first_poke() public {
         // Create fresh lens without initial poke for this specific test
         MaseerAggregatorLens freshLens = MaseerAggregatorLens(address(new MaseerProxy(pipImpl)));
         freshLens.deny(address(this));
 
-        // Should revert when no poke has been called yet
-        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
-        freshLens.latestRoundData();
+        // Should work when no poke has been called yet and return round 1 with live price
+        (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) = freshLens.latestRoundData();
+        
+        assertEq(roundId, 1); // Next round (would be 1 since current is 0)
+        assertEq(answer, 100000000); // Live price: 1.0 in 8 decimals
+        assertEq(answeredInRound, 1);
+        assertEq(startedAt, block.timestamp); // Should use current timestamp
+        assertEq(updatedAt, block.timestamp);
     }
 
     function test_latestRoundData_returns_next_round_after_poke() public view {
@@ -150,16 +155,18 @@ contract MaseerAggregatorLensTest is Test {
         lens.latestRoundData();
     }
 
-    function test_latestRoundData_uses_poke_timestamp() public {
+    function test_latestRoundData_uses_current_timestamp() public {
         lens.poke();
 
         uint256 pokeTime = block.timestamp;
 
         vm.warp(block.timestamp + 100);
+        uint256 currentTime = block.timestamp;
 
         (, , uint256 startedAt, uint256 updatedAt, ) = lens.latestRoundData();
-        assertEq(startedAt, pokeTime);
-        assertEq(updatedAt, pokeTime);
+        assertEq(startedAt, currentTime); // Should use current block.timestamp, not poke timestamp
+        assertEq(updatedAt, currentTime);
+        assertTrue(currentTime != pokeTime); // Verify we're testing different times
     }
 
     // poke Tests
