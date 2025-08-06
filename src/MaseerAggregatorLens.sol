@@ -125,7 +125,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Returns the description/name of this price feed
-     * @return Human-readable description of the feed (e.g., "GEMUSD")
+     * @return Human-readable description of the feed (e.g., "GEM/USD@Maseer")
      * @dev Set during construction as immutable value
      */
     function description() external view override returns (string memory) {

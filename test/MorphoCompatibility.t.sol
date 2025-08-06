@@ -161,8 +161,6 @@ contract MorphoCompatibilityTest is Test {
         console2.log("Oracle is production-ready for Chainlink-compatible protocols!");
     }
 
-
-
     function _readPipPrice(address pipAddress) internal view returns (uint256) {
         // Call the MaseerPrice.read() function
         (bool success, bytes memory data) = pipAddress.staticcall(abi.encodeWithSignature("read()"));
@@ -382,7 +380,7 @@ contract MorphoCompatibilityTest is Test {
 
     function testFuzz_live_oracle_robustness(uint256 price1, uint256 price2) public onlyFork {
         // Bound to different price ranges to test robustness
-        price1 = bound(price1, 50000, 5000000);    // 0.05 to 5 CANA/USDT
+        price1 = bound(price1, 50000, 500000000);  // 0.05 to 500 CANA/USDT
         price2 = bound(price2, 1000000, 50000000); // 1 to 50 CANA/USDT
 
         // Deploy aggregator with REAL USDT/USD oracle
