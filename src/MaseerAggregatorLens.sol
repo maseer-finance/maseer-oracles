@@ -89,6 +89,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     uint8   public   constant override decimals = 8;
     uint256 public   constant override version  = 1;
     uint256 private  constant SCALING_FACTOR    = 100; // 6 decimals to 8 decimals = 10^2
+    uint256 private  constant DECIMALS_FACTOR   = 1e8; // 10^8 precalculated for gas optimization
     uint8   private  constant PIP_DECIMALS      = 6;   // Required pip decimals
 
     bytes32 internal constant _ROUND_SLOT =            keccak256("maseer.aggregator.lens.round");
@@ -342,14 +343,14 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         (, int256 usdtUsdPrice, , , ) = _usdtUsdOracle.latestRoundData();
         if (usdtUsdPrice <= 0) revert InvalidUsdtUsdPrice();
 
-        // Convert: GEM/USDT (6 decimals) * USDT/USD (_usdtUsdDecimals) -> GEM/USD (8 decimals)
-        // Result = (gemUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^_usdtUsdDecimals)
-        // Simplify = (gemUsdtPrice * usdtUsdPrice * 100) / (10^_usdtUsdDecimals)
-        // Use mulDiv for overflow-safe computation: mulDiv(x, y, denominator) = (x * y) / denominator
+        // Convert: GEM/USDT (6 decimals) * USDT/USD (8 decimals) -> GEM/USD (8 decimals)
+        // Result = (gemUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^8)
+        // Simplify = (gemUsdtPrice * usdtUsdPrice * 100) / (10^8)
+        // Use mulDiv for overflow-safe computation with precalculated denominator for gas efficiency
         return mulDiv(
             gemUsdtPrice * uint256(usdtUsdPrice),
             SCALING_FACTOR,
-            10 ** decimals
+            DECIMALS_FACTOR
         );
     }
 
