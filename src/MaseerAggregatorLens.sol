@@ -177,7 +177,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Gets the latest round data with live pip prices
-     * @return roundId The current round ID (0 if never poked, increments with each poke)
+     * @return roundId The synthetic live round ID
      * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
      * @return startedAt Timestamp of last poke() call (or current time if never poked)
      * @return updatedAt Same as startedAt
