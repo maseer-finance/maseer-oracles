@@ -248,22 +248,17 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @custom:emits Poke event with the stored price, timestamp, and new round ID
      */
     function poke() external {
-        uint256 pipValue = _pip.read();
-        if (pipValue == 0) revert OraclePaused();
 
-        uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
-        uint80 currentRoundValue = _getCurrentRound();
-        uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
-        uint48 timestamp = uint48(block.timestamp);
+        (uint80 nextRoundId, int256 nextAnswer, uint256 nextStartedAt,, uint80  nextAnsweredInRound) = _getLiveRoundData();
 
         // Store historical round data using storage slots
-        _setRoundData(newRound, RoundData({
-            answer: int256(convertedPrice),
-            answeredInRound: newRound,
-            timestamp: timestamp
+        _setRoundData(nextRoundId, RoundData({
+            answer: nextAnswer,
+            answeredInRound: nextAnsweredInRound,
+            timestamp: uint48(nextStartedAt)
         }));
 
-        emit Poke(int256(convertedPrice), timestamp, newRound);
+        emit Poke(int256(nextAnswer), nextStartedAt, nextRoundId);
     }
 
 
