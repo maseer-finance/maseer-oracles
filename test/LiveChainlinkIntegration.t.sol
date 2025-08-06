@@ -136,8 +136,6 @@ contract LiveChainlinkIntegrationTest is Test {
         assertTrue(updatedAt > 0);
         assertEq(roundId, answeredInRound, "roundId should match answeredInRound");
         assertEq(startedAt, updatedAt, "startedAt should match updatedAt");
-
-        console2.log("Live oracle error handling verified");
     }
 
     function testFuzz_price_conversion_range(uint256 canaUsdtPrice) public onlyFork {
