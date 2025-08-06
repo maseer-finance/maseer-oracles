@@ -40,24 +40,33 @@ contract MaseerAggregatorLensScriptTest is Test {
 
         if (!useFork) {
             // Fallback to mock setup for local testing
-            pip = address(new MockMaseerPrice());
-            MockMaseerPrice(pip).setDecimals(6);
-            MockMaseerPrice(pip).setPrice(1000000); // 1.0 CANA per USDT
-            MockMaseerPrice(pip).setName("CANA/USD@Maseer");
+            // Deploy mock pip at the script's hardcoded address
+            MockMaseerPrice mockPip = new MockMaseerPrice();
+            mockPip.setDecimals(6);
+            mockPip.setPrice(1000000); // 1.0 CANA per USDT
+            mockPip.setName("CANA/USD@Maseer");
+            mockPip.rely(tx.origin);
 
+            // Deploy mock pip at hardcoded address
+            vm.etch(REAL_CANA_PIP, address(mockPip).code);
+
+            // Set storage for the mock pip at hardcoded address
+            vm.store(REAL_CANA_PIP, bytes32(uint256(0)), bytes32(uint256(1000000))); // _price
+            vm.store(REAL_CANA_PIP, bytes32(uint256(1)), bytes32(uint256(6)));      // _decimals
+            vm.store(REAL_CANA_PIP, bytes32(uint256(2)), "CANA/USD@Maseer");        // _name
+            // Set wards mapping: give permission to tx.origin
+            vm.store(REAL_CANA_PIP, keccak256(abi.encode(tx.origin, 3)), bytes32(uint256(1))); // _wards[tx.origin] = 1
+
+            pip = REAL_CANA_PIP;
+
+            // Deploy mock USDT/USD oracle at hardcoded address
             usdtUsdOracle = new ChainlinkAggregatorMock(8);
             usdtUsdOracle.setAnswer(100000000); // 1.0 USD in 8 decimals
-
-            // Deploy the mock oracle at the hardcoded address used by the script
             vm.etch(REAL_USDT_USD_ORACLE, address(usdtUsdOracle).code);
 
-            // Set the storage directly since constructor didn't run
-            vm.store(REAL_USDT_USD_ORACLE, bytes32(uint256(1)), bytes32(uint256(8))); // Set _decimals to 8 at slot 1
-
-            // Initialize the mock oracle at the hardcoded address
-            ChainlinkAggregatorMock(REAL_USDT_USD_ORACLE).setAnswer(100000000);
-
-            MockMaseerPrice(pip).rely(tx.origin);
+            // Set storage for the mock oracle based on ChainlinkAggregatorMock layout
+            vm.store(REAL_USDT_USD_ORACLE, bytes32(uint256(0)), bytes32(uint256(100000000))); // Set answer to slot 0
+            vm.store(REAL_USDT_USD_ORACLE, bytes32(uint256(1)), bytes32(uint256(8))); // Set _decimals to slot 1
 
             console2.log("Using mock contracts for local testing:");
             console2.log("Mock CANA/USDT Pip:", pip);
@@ -225,15 +234,15 @@ contract MaseerAggregatorLensScriptTest is Test {
         address lensAddress = script.getLensAddress();
         MaseerAggregatorLens lens = MaseerAggregatorLens(lensAddress);
 
-        // Initial state
-        assertEq(lens.currentRound(), 0);
+        // Initial state - script calls poke() during deployment, so current round should be 1
+        assertEq(lens.currentRound(), 1);
 
         // Give pip bud permission to deployer for testing
         MockMaseerPrice(pip).kiss(address(this));
 
-        // Test poke functionality
+        // Test poke functionality - should increment from 1 to 2
         lens.poke();
-        assertEq(lens.currentRound(), 1);
+        assertEq(lens.currentRound(), 2);
 
         // Test stored vs live data after poke
         (uint80 storedRoundId, int256 storedAnswer, , , ) = lens.getRoundData(1);
