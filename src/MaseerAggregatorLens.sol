@@ -62,7 +62,7 @@ interface AggregatorV3Interface {
  * - 6-decimal to 8-decimal conversion with proper scaling
  * - Full Chainlink AggregatorV3Interface compatibility
  * - Morpho-compatible oracle adapter
- * - Access control via pip's wards/bud system
+ * - Public poke() function for price updates
  */
 contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
@@ -239,7 +239,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Updates the stored price and increments the round counter
-     * @dev Can only be called by addresses authorized in the pip's bud mapping.
+     * @dev Can be called by anyone to update the oracle with the latest price.
      *      This function is optional since latestRoundData() returns live prices,
      *      but useful for creating price checkpoints and updating round metadata.
      *      Will revert if pip returns 0 (paused state) or USDT/USD oracle fails.
@@ -265,25 +265,6 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         emit Poke(int256(convertedPrice), timestamp, newRound);
     }
 
-    /**
-     * @notice Checks if an address has administrative privileges
-     * @param usr The address to check
-     * @return 1 if the address is authorized, 0 otherwise
-     * @dev Delegates to the pip's wards mapping. Authorized addresses can call file().
-     */
-    function lensWards(address usr) external view returns (uint256) {
-        return _pip.wards(usr);
-    }
-
-    /**
-     * @notice Checks if an address has price update privileges
-     * @param usr The address to check
-     * @return 1 if the address is authorized, 0 otherwise
-     * @dev Delegates to the pip's bud mapping. Authorized addresses can call poke().
-     */
-    function bud(address usr) external view returns (uint256) {
-        return _pip.bud(usr);
-    }
 
     /**
      * @notice Returns the address of the underlying pip contract

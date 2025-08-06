@@ -134,20 +134,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         assertTrue(MaseerProxy(_lens).wardsProxy(script.AUTH()) == 1);
         assertTrue(MaseerProxy(_lens).wardsProxy(script.DEPLOYER()) == 0);
 
-        // Check lens access control (delegates to pip)
-        if (!useFork) {
-            // For mock testing: DEPLOYER has wards permission on the pip from test setup,
-            // but doesn't have bud permission (which is what matters for poke)
-            assertTrue(MaseerAggregatorLens(_lens).lensWards(script.DEPLOYER()) == 1); // Has wards on pip
-            assertTrue(MaseerAggregatorLens(_lens).bud(script.DEPLOYER()) == 0);        // No bud permission
-        } else {
-            // For fork testing: DEPLOYER doesn't have wards on real pip
-            assertTrue(MaseerAggregatorLens(_lens).lensWards(script.DEPLOYER()) == 0); // No wards on real pip
-            assertTrue(MaseerAggregatorLens(_lens).bud(script.DEPLOYER()) == 0);        // No bud permission
-
-            // AUTH address should have wards permission on real pip
-            assertTrue(MaseerAggregatorLens(_lens).lensWards(script.AUTH()) == 1);     // AUTH has wards on real pip
-        }
+        // Note: poke() function is publicly callable without access restrictions
     }
 
     function _test_chainlink_compatibility(address _lens) internal view {
@@ -223,9 +210,9 @@ contract MaseerAggregatorLensScriptTest is Test {
     }
 
     function test_deployed_lens_poke_functionality() public {
-        // Skip poke functionality test for fork since we don't have bud permissions
+        // Skip poke functionality test for fork since we can't modify the pip for testing
         if (useFork) {
-            console2.log("Skipping poke test on fork - requires bud permissions on real pip");
+            console2.log("Skipping poke test on fork - can't modify real pip for testing");
             return;
         }
 
@@ -237,7 +224,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         // Initial state - script calls poke() during deployment, so current round should be 1
         assertEq(lens.currentRound(), 1);
 
-        // Give pip bud permission to deployer for testing
+        // Set up mock pip for testing
         MockMaseerPrice(pip).kiss(address(this));
 
         // Test poke functionality - should increment from 1 to 2

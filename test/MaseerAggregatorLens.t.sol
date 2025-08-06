@@ -308,15 +308,7 @@ contract MaseerAggregatorLensTest is Test {
 
 
     // Access Control Tests
-    function test_lensWards() public view {
-        assertEq(lens.lensWards(pipAuth), 1);
-        assertEq(lens.lensWards(alice), 0);
-    }
-
-    function test_bud() public view {
-        assertEq(lens.bud(pipBud), 1);
-        assertEq(lens.bud(alice), 0);
-    }
+    // Note: poke() function is publicly callable without access restrictions
 
     // Utility Tests
     function test_paused() public {
