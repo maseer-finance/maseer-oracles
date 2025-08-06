@@ -134,9 +134,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Gets data from a specific round
-     * @param _roundId The round ID to retrieve data for (must be > 0 and <= current round)
+     * @param _roundId The round ID to retrieve data for (must be > 0 and <= current round + 1)
      * @return roundId The round ID
-     * @return answer The stored price answer from when poke() was called (in 8 decimals)
+     * @return answer The price answer (stored for past rounds, live for next round) in 8 decimals
      * @return startedAt Timestamp when the round was created (same as updatedAt)
      * @return updatedAt Timestamp when the round was created (same as startedAt)
      * @return answeredInRound The round ID when the answer was computed
@@ -179,7 +179,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @notice Gets the latest round data with live pip prices
      * @return roundId The synthetic live round ID
      * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
-     * @return startedAt Timestamp of last poke() call (or current time if never poked)
+     * @return startedAt Current block timestamp (always live timestamp)
      * @return updatedAt Same as startedAt
      * @return answeredInRound Same as roundId
      * @dev This function returns LIVE prices from the pip, not stored values.
@@ -206,7 +206,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @notice Internal function to get live round data with current pip prices
      * @return roundId The synthetic live round ID
      * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
-     * @return startedAt Timestamp of last poke() call (or current time if never poked)
+     * @return startedAt Current block timestamp (always live timestamp)
      * @return updatedAt Same as startedAt
      * @return answeredInRound Same as roundId
      * @dev This function returns LIVE prices from the pip, not stored values.
