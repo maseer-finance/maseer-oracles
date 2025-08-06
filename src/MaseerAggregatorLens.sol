@@ -161,7 +161,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
         // If requesting the next round (currentRound + 1), delegate to latestRoundData
         if (_roundId == _currentRound + 1) {
-            return this.latestRoundData();
+            return _getLiveRoundData();
         }
 
         RoundData memory roundData = _getRoundData(_roundId);
