@@ -642,7 +642,7 @@ contract MaseerAggregatorLensTest is Test {
         // Test with maximum realistic USDT/USD price
         usdtUsdOracle.setAnswer(1000000000); // $10.00 (extreme scenario)
         result = lens.currentAnswer();
-        assertEq(result, 1000000000, "Should handle large USDT/USD prices"); // 1.0 * 10.0 * 100
+        assertEq(result, 1000000000, "Should handle large USDT/USD prices"); // 1.0 GEM/USDT * $10.00 USDT/USD = $10.00 GEM/USD
         
         // Test precision boundaries with prb-math safety
         usdtUsdOracle.setAnswer(type(int256).max);
