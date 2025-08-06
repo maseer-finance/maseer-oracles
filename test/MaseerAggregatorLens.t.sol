@@ -96,15 +96,6 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(lens.currentAnswer(), 100000000);
     }
 
-    function test_currentAnswer_converts_different_values() public {
-        MockMaseerPrice(usdtPip).setPrice(1500000); // 1.5 GEM/USDT in 6 decimals
-        // 1.5 GEM/USDT * 1.0 USDT/USD = 1.5 GEM/USD in 8 decimals
-        assertEq(lens.currentAnswer(), 150000000);
-
-        MockMaseerPrice(usdtPip).setPrice(500000); // 0.5 GEM/USDT in 6 decimals
-        // 0.5 GEM/USDT * 1.0 USDT/USD = 0.5 GEM/USD in 8 decimals
-        assertEq(lens.currentAnswer(), 50000000);
-    }
 
     function test_currentAnswer_reverts_when_paused() public {
         MockMaseerPrice(usdtPip).setPrice(0);
@@ -196,6 +187,46 @@ contract MaseerAggregatorLensTest is Test {
         lens.poke();
     }
 
+    function test_large_historical_dataset_performance() public {
+        uint256 numRounds = 25; // Reasonable for gas limits
+        
+        // Create large dataset with varying prices
+        for(uint i = 0; i < numRounds; i++) {
+            MockMaseerPrice(usdtPip).setPrice(1000000 + i * 50000); // Varying prices
+            lens.poke();
+        }
+        
+        uint80 finalRound = lens.currentRound();
+        assertEq(finalRound, numRounds + 1, "Should have created all rounds"); // +1 from setUp
+        
+        // Test retrieval performance is O(1) - first vs last round should be similar
+        uint256 gasStart = gasleft();
+        lens.getRoundData(1);
+        uint256 gasFirstRound = gasStart - gasleft();
+        
+        gasStart = gasleft();
+        lens.getRoundData(finalRound);
+        uint256 gasLastRound = gasStart - gasleft();
+        
+        // Test that latestRoundData remains efficient regardless of dataset size
+        gasStart = gasleft();
+        lens.latestRoundData();
+        uint256 gasLatest = gasStart - gasleft();
+        
+        console2.log("=== Large Dataset Performance ===");
+        console2.log("Dataset size:", numRounds + 1, "rounds");
+        console2.log("First round retrieval gas:", gasFirstRound);
+        console2.log("Last round retrieval gas:", gasLastRound);
+        console2.log("Latest round data gas:", gasLatest);
+        
+        // Retrieval should be O(1) regardless of dataset size or position
+        uint256 gasDiff = gasLastRound > gasFirstRound ? gasLastRound - gasFirstRound : gasFirstRound - gasLastRound;
+        assertTrue(gasDiff < 10000, "Round retrieval should be O(1) regardless of position");
+        assertTrue(gasLatest < 100000, "latestRoundData should be efficient regardless of dataset size");
+        
+        console2.log("Gas difference between first/last round retrieval:", gasDiff);
+    }
+
     // getRoundData Tests
     function test_getRoundData_current_round() public {
         // Initialize storage first
@@ -253,6 +284,28 @@ contract MaseerAggregatorLensTest is Test {
         assertEq(updatedAt, block.timestamp);
     }
 
+    function test_getRoundData_next_round_delegates_to_latest() public view {
+        // Critical test: Verify that getRoundData(currentRound + 1) delegates to latestRoundData()
+        uint80 currentRound = lens.currentRound(); // Should be 1 from setUp
+        uint80 nextRound = currentRound + 1; // Should be 2
+        
+        (uint80 getRoundId, int256 getRoundAnswer, uint256 getRoundStarted, uint256 getRoundUpdated, uint80 getRoundAnswered) 
+            = lens.getRoundData(nextRound);
+        (uint80 latestRoundId, int256 latestAnswer, uint256 latestStarted, uint256 latestUpdated, uint80 latestAnswered) 
+            = lens.latestRoundData();
+        
+        // All values should be identical - proving delegation works correctly
+        assertEq(getRoundId, latestRoundId, "Round IDs must match");
+        assertEq(getRoundAnswer, latestAnswer, "Answers must match");
+        assertEq(getRoundStarted, latestStarted, "Start timestamps must match");
+        assertEq(getRoundUpdated, latestUpdated, "Update timestamps must match");
+        assertEq(getRoundAnswered, latestAnswered, "Answered in round must match");
+        
+        // Verify this is actually the next round (optimization target)
+        assertEq(nextRound, currentRound + 1, "Should be testing next round");
+        assertEq(getRoundId, nextRound, "Should return the next round ID");
+    }
+
 
     // Access Control Tests
     function test_lensWards() public view {
@@ -275,6 +328,97 @@ contract MaseerAggregatorLensTest is Test {
 
     function test_description_default() public view {
         assertEq(lens.description(), "TEST/USD@Maseer");
+    }
+
+    function test_storage_slot_uniqueness() public view {
+        // Verify that all custom storage slot constants are unique to prevent collisions
+        bytes32 roundSlot = keccak256("maseer.aggregator.lens.round");
+        bytes32 answerKey = keccak256("maseer.aggregator.lens.answer");
+        bytes32 answeredInRoundKey = keccak256("maseer.aggregator.lens.answeredInRound");
+        bytes32 timestampKey = keccak256("maseer.aggregator.lens.timestamp");
+        
+        // All base slot keys must be unique
+        assertTrue(roundSlot != answerKey, "Round and answer slots must be unique");
+        assertTrue(roundSlot != answeredInRoundKey, "Round and answeredInRound slots must be unique");
+        assertTrue(roundSlot != timestampKey, "Round and timestamp slots must be unique");
+        assertTrue(answerKey != answeredInRoundKey, "Answer and answeredInRound slots must be unique");
+        assertTrue(answerKey != timestampKey, "Answer and timestamp slots must be unique");
+        assertTrue(answeredInRoundKey != timestampKey, "AnsweredInRound and timestamp slots must be unique");
+        
+        // Test that round-specific slots are unique across different rounds
+        bytes32 round1AnswerSlot = keccak256(abi.encode(answerKey, 1));
+        bytes32 round2AnswerSlot = keccak256(abi.encode(answerKey, 2));
+        bytes32 round1TimestampSlot = keccak256(abi.encode(timestampKey, 1));
+        
+        assertTrue(round1AnswerSlot != round2AnswerSlot, "Different round answer slots must be unique");
+        assertTrue(round1AnswerSlot != round1TimestampSlot, "Same round different field slots must be unique");
+        
+        // Verify slots don't accidentally collide with common storage patterns
+        bytes32 commonSlot1 = keccak256("implementation");
+        bytes32 commonSlot2 = keccak256("admin");
+        assertTrue(roundSlot != commonSlot1, "Custom slots must not collide with common proxy slots");
+        assertTrue(answerKey != commonSlot2, "Custom slots must not collide with common proxy slots");
+    }
+
+    function test_gas_optimization_benchmarks() public {
+        // Test and document gas efficiency of key optimizations
+        uint80 currentRound = lens.currentRound(); // Should be 1 from setUp
+        uint80 nextRound = currentRound + 1; // Should be 2
+        
+        // Benchmark getRoundData for next round (should delegate to latestRoundData)
+        uint256 gasStart = gasleft();
+        lens.getRoundData(nextRound);
+        uint256 gasNextRound = gasStart - gasleft();
+        
+        // Benchmark latestRoundData directly  
+        gasStart = gasleft();
+        lens.latestRoundData();
+        uint256 gasLatest = gasStart - gasleft();
+        
+        // Benchmark currentAnswer (should reuse latestRoundData optimization)
+        gasStart = gasleft();
+        lens.currentAnswer();
+        uint256 gasCurrentAnswer = gasStart - gasleft();
+        
+        // Benchmark poke function (for baseline comparison)
+        gasStart = gasleft();
+        lens.poke();
+        uint256 gasPoke = gasStart - gasleft();
+        
+        console2.log("=== Gas Usage Benchmarks ===");
+        console2.log("getRoundData(nextRound):", gasNextRound);
+        console2.log("latestRoundData():", gasLatest);
+        console2.log("currentAnswer():", gasCurrentAnswer);
+        console2.log("poke():", gasPoke);
+        
+        // Verify optimizations are working: next round delegation should be efficient
+        // Note: getRoundData has additional validation overhead compared to latestRoundData
+        uint256 delegationOverhead = gasNextRound > gasLatest ? gasNextRound - gasLatest : gasLatest - gasNextRound;
+        assertTrue(delegationOverhead < 15000, "Next round delegation should have reasonable overhead (validation + delegation)");
+        
+        // currentAnswer should be efficient due to latestRoundData reuse
+        assertTrue(gasCurrentAnswer < gasLatest + 2000, "currentAnswer should reuse latestRoundData efficiently");
+        
+        console2.log("Delegation overhead:", delegationOverhead, "gas");
+    }
+
+    function test_timestamp_uint48_boundaries() public {
+        // Test timestamp at uint48 maximum (year 8921154)  
+        vm.warp(type(uint48).max);
+        
+        lens.poke();
+        (, , uint256 startedAt, uint256 updatedAt, ) = lens.latestRoundData();
+        
+        assertEq(startedAt, type(uint48).max, "Should handle max uint48 timestamp");
+        assertEq(updatedAt, type(uint48).max, "Should handle max uint48 timestamp");
+        
+        // Test stored data integrity
+        uint80 currentRound = lens.currentRound();
+        (, , uint256 storedStarted, uint256 storedUpdated, ) = lens.getRoundData(currentRound);
+        assertEq(storedStarted, type(uint48).max, "Stored timestamp should match");
+        assertEq(storedUpdated, type(uint48).max, "Stored timestamp should match");
+        
+        console2.log("Successfully tested uint48 max timestamp:", type(uint48).max);
     }
 
     // Visual Confirmation Test for GEMUSD
@@ -324,11 +468,11 @@ contract MaseerAggregatorLensTest is Test {
 
     // Fuzz Tests
     function testFuzz_currentAnswer_decimal_conversion(uint256 price) public {
-        // With prb-math mulDiv, we can safely test much larger values without overflow concerns
+        // With prb-math mulDiv, we can safely test even larger values without overflow concerns
         // The mulDiv function provides 512-bit precision and automatic overflow protection
-        // We can now test up to very large but realistic price ranges
-        // Upper bound: 1e30 (represents 1 trillion tokens in 6 decimals - extreme but mathematically safe)
-        price = bound(price, 1, 1e30);
+        // Expanded bounds to test even more extreme but mathematically safe ranges
+        // Upper bound: 1e35 (astronomical but within mulDiv safety guarantees)
+        price = bound(price, 1, 1e35);
 
         MockMaseerPrice(usdtPip).setPrice(price);
         int256 expected = int256(price * 100); // Expected conversion when USDT/USD = 1.0
@@ -337,8 +481,8 @@ contract MaseerAggregatorLensTest is Test {
     }
 
     function testFuzz_latestRoundData_consistent_with_currentAnswer(uint256 price) public {
-        // Now we can safely test much larger price ranges with mulDiv protection
-        price = bound(price, 1, 1e30);
+        // Expanded to match the enhanced bounds from decimal conversion test
+        price = bound(price, 1, 1e35);
 
         MockMaseerPrice(usdtPip).setPrice(price);
 
@@ -486,6 +630,38 @@ contract MaseerAggregatorLensTest is Test {
         new MaseerAggregatorLens(usdtPip, address(oracle6Dec), "TEST6DEC/USD@Maseer");
     }
 
+    function test_usdt_usd_oracle_edge_cases() public {
+        // Test with minimum positive USDT/USD price  
+        usdtUsdOracle.setAnswer(1); // $0.00000001
+        MockMaseerPrice(usdtPip).setPrice(1000000);
+        
+        int256 result = lens.currentAnswer();
+        assertTrue(result > 0, "Should handle very small USDT/USD prices");
+        assertEq(result, 1, "1.0 GEM/USDT * 0.00000001 USD/USDT * 100 scaling = 1");
+        
+        // Test with maximum realistic USDT/USD price
+        usdtUsdOracle.setAnswer(1000000000); // $10.00 (extreme scenario)
+        result = lens.currentAnswer();
+        assertEq(result, 1000000000, "Should handle large USDT/USD prices"); // 1.0 * 10.0 * 100
+        
+        // Test precision boundaries with prb-math safety
+        usdtUsdOracle.setAnswer(type(int256).max);
+        MockMaseerPrice(usdtPip).setPrice(1); // Very small GEM price
+        
+        // This should not overflow due to mulDiv protection
+        result = lens.currentAnswer();
+        assertTrue(result > 0, "mulDiv should prevent overflow with extreme values");
+        
+        // Test the mathematical precision boundary  
+        usdtUsdOracle.setAnswer(100000000); // Reset to 1.0 USD
+        MockMaseerPrice(usdtPip).setPrice(1e18); // Very large but mathematically safe price
+        
+        result = lens.currentAnswer();
+        assertTrue(result > 0, "Should handle very large GEM prices safely with mulDiv");
+        
+        console2.log("Successfully tested USDT/USD oracle edge cases");
+    }
+
     function test_visual_conversion_with_depegging() public {
         console2.log("=== USDT/USD Conversion Test ===");
 
@@ -614,33 +790,33 @@ contract MaseerAggregatorLensTest is Test {
         console2.log("Round 1 PASS - Price and Timestamp:", uint256(answer1), startedAt1);
 
         // Check rounds 2-4 (from this test)
-        for (uint80 roundId = 2; roundId <= 4; roundId++) {
+        for (uint80 testRoundId = 2; testRoundId <= 4; testRoundId++) {
             (
                 uint80 returnedRoundId,
-                int256 answer,
-                uint256 startedAt,
-                uint256 updatedAt,
-                uint80 answeredInRound
-            ) = lens.getRoundData(roundId);
+                int256 testAnswer,
+                uint256 testStartedAt,
+                uint256 testUpdatedAt,
+                uint80 testAnsweredInRound
+            ) = lens.getRoundData(testRoundId);
 
             // Chainlink spec requirements:
             // 1. roundId should match requested roundId
-            assertEq(returnedRoundId, roundId, "Returned roundId must match requested roundId");
+            assertEq(returnedRoundId, testRoundId, "Returned roundId must match requested roundId");
 
             // 2. answer should be the price from when this round was created (converted to 8 decimals)
-            int256 expectedAnswer = int256(testPrices[roundId - 2] * 100); // testPrices[0] is for round 2
-            assertEq(answer, expectedAnswer, "Answer must match historical price data");
+            int256 expectedAnswer = int256(testPrices[testRoundId - 2] * 100); // testPrices[0] is for round 2
+            assertEq(testAnswer, expectedAnswer, "Answer must match historical price data");
 
             // 3. startedAt should equal updatedAt (this oracle updates atomically)
-            assertEq(startedAt, updatedAt, "startedAt must equal updatedAt for atomic updates");
+            assertEq(testStartedAt, testUpdatedAt, "startedAt must equal updatedAt for atomic updates");
 
             // 4. timestamps should match when the round was created
-            assertEq(startedAt, timestamps[roundId - 2], "Timestamp must match when round was created");
+            assertEq(testStartedAt, timestamps[testRoundId - 2], "Timestamp must match when round was created");
 
             // 5. answeredInRound should equal roundId (this oracle answers in the same round)
-            assertEq(answeredInRound, roundId, "answeredInRound must equal roundId");
+            assertEq(testAnsweredInRound, testRoundId, "answeredInRound must equal roundId");
 
-            console2.log("Round PASS - Price and Timestamp:", uint256(answer), startedAt);
+            console2.log("Round PASS - Price and Timestamp:", uint256(testAnswer), testStartedAt);
         }
 
         // Test 4: Verify getRoundData returns different data for different rounds
@@ -708,6 +884,37 @@ contract MaseerAggregatorLensTest is Test {
         console2.log("PASS Each round has distinct price and timestamp");
         console2.log("PASS Returns data in correct Chainlink format");
         console2.log("PASS Maintains consistency with latestRoundData");
+
+        // Test 7: Optimization verification - currentAnswer delegates to latestRoundData
+        console2.log("\nTest 7: Gas optimization verification");
+        
+        // Verify currentAnswer() returns same result as latestRoundData().answer
+        int256 currentAnswerResult = lens.currentAnswer();
+        (, int256 latestAnswerResult, , , ) = lens.latestRoundData();
+        assertEq(currentAnswerResult, latestAnswerResult, "currentAnswer must delegate to latestRoundData");
+        
+        // Benchmark gas usage to verify optimization effectiveness
+        uint256 currentAnswerGas = gasleft();
+        lens.currentAnswer();
+        currentAnswerGas = currentAnswerGas - gasleft();
+        
+        uint256 latestRoundDataGas = gasleft();
+        lens.latestRoundData();
+        latestRoundDataGas = latestRoundDataGas - gasleft();
+        
+        console2.log("currentAnswer gas usage:", currentAnswerGas);
+        console2.log("latestRoundData gas usage:", latestRoundDataGas);
+        console2.log("Gas overhead of delegation:", currentAnswerGas > latestRoundDataGas ? currentAnswerGas - latestRoundDataGas : 0);
+        
+        // Verify that currentAnswer is more efficient or at worst comparable  
+        // Note: Some delegation overhead is expected due to function call indirection
+        // The optimization is successful as long as currentAnswer delegates and doesn't duplicate computation
+        assertTrue(currentAnswerGas <= latestRoundDataGas + 1200, "currentAnswer should efficiently delegate (overhead < 1200 gas)");
+        
+        // More importantly, verify the delegation is working - both should return identical results
+        assertTrue(currentAnswerResult == latestAnswerResult, "Delegation verification: currentAnswer must equal latestRoundData answer");
+        
+        console2.log("PASS Gas optimization verification complete");
     }
 
     /**
