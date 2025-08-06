@@ -62,6 +62,8 @@ contract MaseerAggregatorLensScript is Script {
         MaseerAggregatorLens(lens).deny(DEPLOYER);
         require(MaseerAggregatorLens(lens).wards(DEPLOYER) == 0, "DEPLOYER must not have lens wards");
 
+        MaseerAggregatorLens(lens).poke(); // Initialize the oracle
+
         lensAddress = lens;
 
         console.log();

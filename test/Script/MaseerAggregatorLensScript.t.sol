@@ -107,8 +107,8 @@ contract MaseerAggregatorLensScriptTest is Test {
 
         // Check latestRoundData works
         (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) = lens.latestRoundData();
-        // After pokeDeployedLens, current round is 1, so latestRoundData returns next round (2)
-        assertEq(roundId, 2, "latestRoundData should return next round after poke");
+        // After script initial poke + pokeDeployedLens, current round is 2, so latestRoundData returns next round (3)
+        assertEq(roundId, 3, "latestRoundData should return next round after poke");
         if (!useFork) {
             assertEq(answer, 100000000); // Mock price
         } else {
@@ -117,7 +117,7 @@ contract MaseerAggregatorLensScriptTest is Test {
         }
         assertTrue(startedAt > 0, "startedAt should be positive after poke");
         assertTrue(updatedAt > 0, "updatedAt should be positive after poke");
-        assertEq(answeredInRound, 2, "answeredInRound should match roundId");
+        assertEq(answeredInRound, 3, "answeredInRound should match roundId");
     }
 
     function _correct_access_control(address _lens) internal view {
