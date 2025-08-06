@@ -96,11 +96,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     struct RoundData {
         int256 answer;          // 32 bytes (slot 1)
         uint80 answeredInRound; // 10 bytes
-        uint48 startedAt;       // 6 bytes
-        uint48 updatedAt;       // 6 bytes (slot 2)
+        uint48 timestamp;       // 6 bytes (used for both startedAt and updatedAt)
     }
 
-    mapping(uint256 => RoundData) private _rounds;
 
     event Poke(int256 indexed answer, uint256 indexed timestamp, uint80 indexed roundId);
 
@@ -162,13 +160,13 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint80 latestRound = uint80(_uint256Slot(_ROUND_SLOT));
         if (_roundId > latestRound || _roundId == 0) revert InvalidRound();
 
-        RoundData memory roundData = _rounds[_roundId];
+        RoundData memory roundData = _getRoundData(_roundId);
 
         return (
             _roundId,
             roundData.answer,
-            roundData.startedAt,
-            roundData.updatedAt,
+            roundData.timestamp,
+            roundData.timestamp,
             roundData.answeredInRound
         );
     }
@@ -227,17 +225,11 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
         uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
 
-        // If no poke() has been called yet, revert
-        if (currentRoundId == 0) revert InvalidRound();
-
-        // Use timestamps from the current round's stored data
-        RoundData memory currentRoundData = _rounds[currentRoundId];
-
         return (
             currentRoundId + 1, // Return next round ID (what would be created on next poke)
             int256(convertedPrice), // Always return live price
-            currentRoundData.startedAt,
-            currentRoundData.updatedAt,
+            block.timestamp,
+            block.timestamp,
             currentRoundId + 1
         );
     }
@@ -259,15 +251,14 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
-        // Store historical round data in mapping
-        _rounds[newRound] = RoundData({
+        // Store historical round data using storage slots
+        _setRoundData(newRound, RoundData({
             answer: int256(convertedPrice),
             answeredInRound: newRound,
-            startedAt: uint48(block.timestamp),
-            updatedAt: uint48(block.timestamp)
-        });
+            timestamp: uint48(block.timestamp)
+        }));
 
-        // Only update the round slot - mapping stores everything else
+        // Update the round slot
         _setVal(_ROUND_SLOT, bytes32(uint256(newRound)));
 
         emit Poke(int256(convertedPrice), block.timestamp, newRound);
@@ -362,5 +353,27 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
             SCALING_FACTOR,
             10 ** decimals
         );
+    }
+
+    function _setRoundData(uint256 roundId, RoundData memory data) internal {
+        bytes32 answerSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answer"));
+        bytes32 answeredInRoundSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answeredInRound"));
+        bytes32 timestampSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "timestamp"));
+
+        _setVal(answerSlot, bytes32(uint256(int256(data.answer))));
+        _setVal(answeredInRoundSlot, bytes32(uint256(data.answeredInRound)));
+        _setVal(timestampSlot, bytes32(uint256(data.timestamp)));
+    }
+
+    function _getRoundData(uint256 roundId) internal view returns (RoundData memory) {
+        bytes32 answerSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answer"));
+        bytes32 answeredInRoundSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answeredInRound"));
+        bytes32 timestampSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "timestamp"));
+
+        return RoundData({
+            answer: int256(uint256(_getVal(answerSlot))),
+            answeredInRound: uint80(_uint256Slot(answeredInRoundSlot)),
+            timestamp: uint48(_uint256Slot(timestampSlot))
+        });
     }
 }
