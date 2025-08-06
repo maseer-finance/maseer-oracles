@@ -204,12 +204,15 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Internal function to get live round data with current pip prices
-     * @return roundId The current round ID (0 if never poked, increments with each poke)
+     * @return roundId The synthetic live round ID
      * @return answer Live GEM/USD price in 8 decimals (GEM/USDT * USDT/USD with proper scaling)
      * @return startedAt Timestamp of last poke() call (or current time if never poked)
      * @return updatedAt Same as startedAt
      * @return answeredInRound Same as roundId
      * @dev This function returns LIVE prices from the pip, not stored values.
+     *      Converts 6-decimal GEM/USDT to 8-decimal GEM/USD using Chainlink USDT/USD oracle.
+     *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
+     *      Works correctly even when proxy storage is uninitialized.
      *      Used by both latestRoundData() and getRoundData() for current unpoked rounds.
      */
     function _getLiveRoundData()
@@ -296,7 +299,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
      */
     function currentAnswer() external view returns (int256) {
-        (, int256 answer, , , ) = this.latestRoundData();
+        (, int256 answer, , , ) = _getLiveRoundData();
         return answer;
     }
 
