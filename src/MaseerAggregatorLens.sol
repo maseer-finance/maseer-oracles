@@ -249,15 +249,16 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
         uint80 currentRoundValue = _getCurrentRound();
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
+        uint48 timestamp = uint48(block.timestamp);
 
         // Store historical round data using storage slots
         _setRoundData(newRound, RoundData({
             answer: int256(convertedPrice),
             answeredInRound: newRound,
-            timestamp: uint48(block.timestamp)
+            timestamp: timestamp
         }));
 
-        emit Poke(int256(convertedPrice), block.timestamp, newRound);
+        emit Poke(int256(convertedPrice), timestamp, newRound);
     }
 
     /**
@@ -314,9 +315,8 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      *      Will revert with OraclePaused() if pip returns 0 or InvalidUsdtUsdPrice() if USDT/USD oracle fails.
      */
     function currentAnswer() external view returns (int256) {
-        uint256 pipValue = _pip.read();
-        if (pipValue == 0) revert OraclePaused();
-        return int256(_convertGemUsdtToGemUsd(pipValue));
+        (, int256 answer, , , ) = this.latestRoundData();
+        return answer;
     }
 
     /**
