@@ -670,12 +670,18 @@ contract MaseerAggregatorLensTest is Test {
         lens.getRoundData(0); // Round 0 still invalid
 
         vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
-        lens.getRoundData(5); // Round 5 doesn't exist yet
-
-        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(999); // Far future round
 
         console2.log("PASS Correctly reverts for invalid rounds after initialization");
+
+        // Test that getRoundData(5) returns live data since it's currentRound + 1
+        (uint80 roundId5, int256 answer5, uint256 startedAt5, uint256 updatedAt5, uint80 answeredInRound5) = lens.getRoundData(5);
+        assertEq(roundId5, 5, "Round 5 should return live data as next round");
+        assertEq(answer5, 200000000, "Round 5 should return live price"); // Current price is 2.0
+        assertEq(answeredInRound5, 5, "Round 5 answeredInRound should match roundId");
+        assertEq(startedAt5, block.timestamp, "Round 5 should use current timestamp (live data)");
+        assertEq(updatedAt5, block.timestamp, "Round 5 should use current timestamp (live data)");
+        console2.log("Round 5 correctly returns live data as next round");
 
         // Test 6: Verify latestRoundData returns next round ID with live prices
         console2.log("\nTest 6: Verify latestRoundData returns next round ID");
