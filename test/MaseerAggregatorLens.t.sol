@@ -239,10 +239,18 @@ contract MaseerAggregatorLensTest is Test {
         lens.getRoundData(0);
 
         vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
-        lens.getRoundData(2); // Round 2 doesn't exist yet (only round 1 from setUp)
-
-        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(999);
+    }
+
+    function test_getRoundData_returns_live_data_for_next_round() public view {
+        // Round 2 is currentRound + 1 (since currentRound = 1), so it should return live data
+        (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound) = lens.getRoundData(2);
+        
+        assertEq(roundId, 2); // Should return the requested round ID
+        assertEq(answer, 100000000); // Should return live price: 1.0 in 8 decimals
+        assertEq(answeredInRound, 2);
+        assertEq(startedAt, block.timestamp); // Should use current timestamp (live data)
+        assertEq(updatedAt, block.timestamp);
     }
 
 
@@ -554,12 +562,16 @@ contract MaseerAggregatorLensTest is Test {
         lens.getRoundData(0); // Round 0 is invalid
 
         vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
-        lens.getRoundData(2); // Round 2 doesn't exist yet (setUp only created round 1)
-
-        vm.expectRevert(MaseerAggregatorLens.InvalidRound.selector);
         lens.getRoundData(999); // Non-existent round
 
         console2.log("Correctly reverts for invalid rounds");
+
+        // Test that getRoundData(2) returns live data since it's currentRound + 1
+        (uint80 roundId, int256 answer, , , uint80 answeredInRound) = lens.getRoundData(2);
+        assertEq(roundId, 2, "Round 2 should return live data as next round");
+        assertEq(answer, 100000000, "Round 2 should return live price");
+        assertEq(answeredInRound, 2, "Round 2 answeredInRound should match roundId");
+        console2.log("Round 2 correctly returns live data as next round");
 
         // Test 2: Create additional rounds with different prices and timestamps
         // Note: setUp already created round 1, so we'll create rounds 2-4

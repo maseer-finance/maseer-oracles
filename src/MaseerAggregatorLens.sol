@@ -151,8 +151,13 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
             uint80 answeredInRound
         )
     {
-        uint80 latestRound = uint80(_uint256Slot(_ROUND_SLOT));
-        if (_roundId > latestRound || _roundId == 0) revert InvalidRound();
+        uint80 _currentRound = _getCurrentRound();
+        if (_roundId == 0 || _roundId > _currentRound + 1) revert InvalidRound();
+
+        // If requesting the next round (currentRound + 1), delegate to latestRoundData
+        if (_roundId == _currentRound + 1) {
+            return this.latestRoundData();
+        }
 
         RoundData memory roundData = _getRoundData(_roundId);
 
@@ -217,7 +222,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         if (pipValue == 0) revert OraclePaused();
 
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
-        uint80 currentRoundId = uint80(_uint256Slot(_ROUND_SLOT));
+        uint80 currentRoundId = _getCurrentRound();
 
         return (
             currentRoundId + 1, // Return next round ID (what would be created on next poke)
@@ -242,7 +247,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         if (pipValue == 0) revert OraclePaused();
 
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
-        uint80 currentRoundValue = uint80(_uint256Slot(_ROUND_SLOT));
+        uint80 currentRoundValue = _getCurrentRound();
         uint80 newRound = currentRoundValue + 1; // Will be 1 on first call when currentRoundValue is 0
 
         // Store historical round data using storage slots
@@ -298,7 +303,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @dev Round starts at 0 when proxy storage is uninitialized, becomes 1 after first poke(), etc.
      */
     function currentRound() external view returns (uint80) {
-        return uint80(_uint256Slot(_ROUND_SLOT));
+        return _getCurrentRound();
     }
 
     /**
@@ -356,6 +361,10 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
         // Update the current round slot
         _setVal(_ROUND_SLOT, bytes32(uint256(roundId)));
+    }
+
+    function _getCurrentRound() internal view returns (uint80) {
+        return uint80(_uint256Slot(_ROUND_SLOT));
     }
 
     function _getRoundData(uint256 roundId) internal view returns (RoundData memory) {
