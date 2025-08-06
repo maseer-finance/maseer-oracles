@@ -12,12 +12,10 @@ contract MaseerAggregatorLensScript is Script {
     address public constant CLUSDTUSD = 0x3E7d1eAB13ad0104d2750B8863b489D65364e32D;
     address public constant PIP       = 0xE7c5c484A61Cc93A638F67906a9900d94b40FDA7;
 
-    address public pip;
     address public DEPLOYER;
     address public lensAddress;
 
     function run() public {
-        pip = PIP;
         vm.startBroadcast();
 
         DEPLOYER = tx.origin;
@@ -31,13 +29,13 @@ contract MaseerAggregatorLensScript is Script {
     function _deployLens() internal {
         console.log("========= Deploying MaseerAggregatorLens =========");
         console.log();
-        console.log("Pip:             ", pip);
+        console.log("Pip:             ", pip());
         console.log("USDT/USD Oracle: ", CLUSDTUSD);
         console.log("Target:          CANAUSD (6 -> 8 decimals)");
         console.log();
 
         // Deploy implementation with name
-        address impl = address(new MaseerAggregatorLens(pip, CLUSDTUSD, "CANA/USD@Maseer"));
+        address impl = address(new MaseerAggregatorLens(pip(), CLUSDTUSD, "CANA/USD@Maseer"));
         console.log("Lens Impl  ", address(impl));
 
         // Deploy proxy
@@ -82,6 +80,9 @@ contract MaseerAggregatorLensScript is Script {
         console.log();
     }
 
+    function pip() public pure returns (address) {
+        return PIP;
+    }
 
     function getLensAddress() external view returns (address) {
         return lensAddress;
