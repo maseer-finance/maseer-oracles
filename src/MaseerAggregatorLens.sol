@@ -99,13 +99,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         uint48 timestamp;       // 6 bytes (used for both startedAt and updatedAt)
     }
 
-
     event Poke(int256 indexed answer, uint256 indexed timestamp, uint80 indexed roundId);
-
-    modifier buds() {
-        if (_pip.bud(msg.sender) != 1) revert NotAuthorized(msg.sender);
-        _;
-    }
 
     /**
      * @notice Initializes the aggregator lens with a pip contract, USDT/USD oracle, and name
