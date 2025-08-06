@@ -91,7 +91,10 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     uint256 private  constant SCALING_FACTOR    = 100; // 6 decimals to 8 decimals = 10^2
     uint8   private  constant PIP_DECIMALS      = 6;   // Required pip decimals
 
-    bytes32 internal constant _ROUND_SLOT = keccak256("maseer.aggregator.lens.round");
+    bytes32 internal constant _ROUND_SLOT =            keccak256("maseer.aggregator.lens.round");
+    bytes32 internal constant _ANSWER_KEY =            keccak256("maseer.aggregator.lens.answer");
+    bytes32 internal constant _ANSWERED_IN_ROUND_KEY = keccak256("maseer.aggregator.lens.answeredInRound");
+    bytes32 internal constant _TIMESTAMP_KEY =         keccak256("maseer.aggregator.lens.timestamp");
 
     struct RoundData {
         int256 answer;          // 32 bytes (slot 1)
@@ -351,13 +354,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
     }
 
     function _setRoundData(uint256 roundId, RoundData memory data) internal {
-        bytes32 answerSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answer"));
-        bytes32 answeredInRoundSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answeredInRound"));
-        bytes32 timestampSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "timestamp"));
-
-        _setVal(answerSlot, bytes32(uint256(int256(data.answer))));
-        _setVal(answeredInRoundSlot, bytes32(uint256(data.answeredInRound)));
-        _setVal(timestampSlot, bytes32(uint256(data.timestamp)));
+        _setVal(_getAnswerSlot(roundId), bytes32(uint256(int256(data.answer))));
+        _setVal(_getAnsweredInRoundSlot(roundId), bytes32(uint256(data.answeredInRound)));
+        _setVal(_getTimestampSlot(roundId), bytes32(uint256(data.timestamp)));
 
         // Update the current round slot
         _setVal(_ROUND_SLOT, bytes32(uint256(roundId)));
@@ -367,15 +366,35 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         return uint80(_uint256Slot(_ROUND_SLOT));
     }
 
-    function _getRoundData(uint256 roundId) internal view returns (RoundData memory) {
-        bytes32 answerSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answer"));
-        bytes32 answeredInRoundSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "answeredInRound"));
-        bytes32 timestampSlot = keccak256(abi.encode(_ROUND_SLOT, roundId, "timestamp"));
+    function _getAnswerSlot(uint256 roundId) internal pure returns (bytes32) {
+        return keccak256(abi.encode(_ANSWER_KEY, roundId));
+    }
 
+    function _getAnsweredInRoundSlot(uint256 roundId) internal pure returns (bytes32) {
+        return keccak256(abi.encode(_ANSWERED_IN_ROUND_KEY, roundId));
+    }
+
+    function _getTimestampSlot(uint256 roundId) internal pure returns (bytes32) {
+        return keccak256(abi.encode(_TIMESTAMP_KEY, roundId));
+    }
+
+    function _getAnswer(uint256 roundId) internal view returns (int256) {
+        return int256(uint256(_getVal(_getAnswerSlot(roundId))));
+    }
+
+    function _getAnsweredInRound(uint256 roundId) internal view returns (uint80) {
+        return uint80(_uint256Slot(_getAnsweredInRoundSlot(roundId)));
+    }
+
+    function _getTimestamp(uint256 roundId) internal view returns (uint48) {
+        return uint48(_uint256Slot(_getTimestampSlot(roundId)));
+    }
+
+    function _getRoundData(uint256 roundId) internal view returns (RoundData memory) {
         return RoundData({
-            answer: int256(uint256(_getVal(answerSlot))),
-            answeredInRound: uint80(_uint256Slot(answeredInRoundSlot)),
-            timestamp: uint48(_uint256Slot(timestampSlot))
+            answer: _getAnswer(roundId),
+            answeredInRound: _getAnsweredInRound(roundId),
+            timestamp: _getTimestamp(roundId)
         });
     }
 }
