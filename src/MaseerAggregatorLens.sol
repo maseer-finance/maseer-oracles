@@ -63,6 +63,7 @@ interface AggregatorV3Interface {
  * - Full Chainlink AggregatorV3Interface compatibility
  * - Morpho-compatible oracle adapter
  * - Public poke() function for price updates
+ * - Atomic price updates (startedAt == updatedAt for all rounds)
  */
 contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
@@ -136,12 +137,12 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @param _roundId The round ID to retrieve data for (must be > 0 and <= current round)
      * @return roundId The round ID
      * @return answer The stored price answer from when poke() was called (in 8 decimals)
-     * @return startedAt Timestamp when the round started
-     * @return updatedAt Timestamp when the round was last updated
+     * @return startedAt Timestamp when the round was created (same as updatedAt)
+     * @return updatedAt Timestamp when the round was created (same as startedAt)
      * @return answeredInRound The round ID when the answer was computed
-     * @dev Returns stored historical data, NOT live pip prices. Use latestRoundData() for live prices.
-     *      Will revert if _roundId is 0, greater than current round, or if no poke() has been called yet.
-     *      When proxy storage is uninitialized, all queries will revert until first poke().
+     * @dev Returns stored historical data for past rounds, or live prices for the next round.
+     *      Requesting currentRound + 1 delegates to latestRoundData() and returns live pip prices.
+     *      Will revert if _roundId is 0 or greater than currentRound + 1.
      */
     function getRoundData(uint80 _roundId)
         external
@@ -325,12 +326,12 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         if (usdtUsdPrice <= 0) revert InvalidUsdtUsdPrice();
 
         // Convert: GEM/USDT (6 decimals) * USDT/USD (8 decimals) -> GEM/USD (8 decimals)
-        // Result = (gemUsdtPrice * usdtUsdPrice * 10^8) / (10^6 * 10^8)
-        // Simplify = (gemUsdtPrice * usdtUsdPrice * 100) / (10^8)
+        // Formula: (gemUsdtPrice * 100) * usdtUsdPrice / 10^8
+        // Scale GEM/USDT to 8 decimals first, then multiply by USDT/USD rate
         // Use mulDiv for overflow-safe computation with precalculated denominator for gas efficiency
         return mulDiv(
-            gemUsdtPrice * uint256(usdtUsdPrice),
-            SCALING_FACTOR,
+            gemUsdtPrice * SCALING_FACTOR,
+            uint256(usdtUsdPrice),
             DECIMALS_FACTOR
         );
     }
