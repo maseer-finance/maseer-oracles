@@ -252,12 +252,8 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
             timestamp: uint48(block.timestamp)
         }));
 
-        // Update the round slot
-        _setVal(_ROUND_SLOT, bytes32(uint256(newRound)));
-
         emit Poke(int256(convertedPrice), block.timestamp, newRound);
     }
-
 
     /**
      * @notice Checks if an address has administrative privileges
@@ -357,6 +353,9 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
         _setVal(answerSlot, bytes32(uint256(int256(data.answer))));
         _setVal(answeredInRoundSlot, bytes32(uint256(data.answeredInRound)));
         _setVal(timestampSlot, bytes32(uint256(data.timestamp)));
+
+        // Update the current round slot
+        _setVal(_ROUND_SLOT, bytes32(uint256(roundId)));
     }
 
     function _getRoundData(uint256 roundId) internal view returns (RoundData memory) {
