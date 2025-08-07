@@ -16,9 +16,11 @@ contract MaseerAggregatorLensScript is Script {
     address public lensAddress;
 
     function run() public {
+
         vm.startBroadcast();
 
-        DEPLOYER = tx.origin;
+        DEPLOYER = msg.sender;
+
         console.log("Deployer address: ", DEPLOYER);
 
         _deployLens();
