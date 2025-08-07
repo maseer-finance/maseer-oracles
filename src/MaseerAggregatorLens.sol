@@ -231,13 +231,14 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
         uint256 convertedPrice = _convertGemUsdtToGemUsd(pipValue);
         uint80 currentRoundId = _getCurrentRound();
+        uint80 syntheticRoundId = currentRoundId + 1;
 
         return (
-            currentRoundId + 1, // Return next round ID (what would be created on next poke)
+            syntheticRoundId, // Return next round ID (what would be created on next poke)
             int256(convertedPrice), // Always return live price
             block.timestamp,
             block.timestamp,
-            currentRoundId + 1
+            syntheticRoundId
         );
     }
 
