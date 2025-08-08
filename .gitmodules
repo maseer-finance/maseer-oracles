@@ -4,3 +4,9 @@
 [submodule "lib/maseer-one"]
 	path = lib/maseer-one
 	url = https://github.com/maseer-finance/maseer-one
+[submodule "lib/morpho-blue-oracles"]
+	path = lib/morpho-blue-oracles
+	url = https://github.com/morpho-org/morpho-blue-oracles
+[submodule "lib/prb-math"]
+	path = lib/prb-math
+	url = https://github.com/PaulRBerg/prb-math
