@@ -76,6 +76,12 @@ contract L2Oracle is AggregatorV3Interface {
     /// @notice Thrown when the name string is too long to fit in bytes32
     error NameTooLong();
 
+    /// @notice Thrown when l1Relay has already been initialized
+    error AlreadyInitialized();
+
+    /// @notice Thrown when caller is not the deployer
+    error UnauthorizedCaller();
+
     /// @notice Emitted when price data is updated
     event PriceUpdated(
         uint80 indexed roundId,
@@ -86,8 +92,11 @@ contract L2Oracle is AggregatorV3Interface {
     /// @notice The L2CrossDomainMessenger contract (0x4200000000000000000000000000000000000007 on Base)
     IL2CrossDomainMessenger public immutable messenger;
 
-    /// @notice The authorized L1OracleRelay contract address
-    address public immutable l1Relay;
+    /// @notice The deployer address (can initialize l1Relay once)
+    address public immutable deployer;
+
+    /// @notice The authorized L1OracleRelay contract address (set via initializeL1Relay)
+    address public l1Relay;
 
     /// @notice Oracle name/description stored as bytes32 for gas efficiency
     bytes32 private immutable _name;
@@ -126,26 +135,37 @@ contract L2Oracle is AggregatorV3Interface {
     /**
      * @notice Initializes the L2 oracle contract
      * @param messenger_ Address of the L2CrossDomainMessenger (0x4200000000000000000000000000000000000007 on Base)
-     * @param l1Relay_ Address of the authorized L1OracleRelay contract on L1
-     * @param name_ The name/description for this oracle (e.g., "GEM/USD@Maseer")
+     * @param name_ The name/description for this oracle (e.g., "GEM/USD at Maseer")
+     * @dev l1Relay must be set via initializeL1Relay() after deployment
      */
     constructor(
         address messenger_,
-        address l1Relay_,
         string memory name_
     ) {
         if (messenger_ == address(0)) revert InvalidAddress();
-        if (l1Relay_ == address(0)) revert InvalidAddress();
         if (bytes(name_).length > 32) revert NameTooLong();
 
         messenger = IL2CrossDomainMessenger(messenger_);
-        l1Relay = l1Relay_;
+        deployer = msg.sender;
         _name = bytes32(bytes(name_));
     }
 
     /**
+     * @notice One-time initialization of the L1 relay address
+     * @param l1Relay_ Address of the authorized L1OracleRelay contract on L1
+     * @dev Can only be called once by the deployer, after the L1 relay is live.
+     */
+    function initializeL1Relay(address l1Relay_) external {
+        if (msg.sender != deployer) revert UnauthorizedCaller();
+        if (l1Relay != address(0)) revert AlreadyInitialized();
+        if (l1Relay_ == address(0)) revert InvalidAddress();
+
+        l1Relay = l1Relay_;
+    }
+
+    /**
      * @notice Returns the description/name of this price feed
-     * @return Human-readable description of the feed (e.g., "GEM/USD@Maseer")
+     * @return Human-readable description of the feed (e.g., "GEM/USD at Maseer")
      * @dev Set during construction as immutable value
      */
     function description() external view override returns (string memory) {

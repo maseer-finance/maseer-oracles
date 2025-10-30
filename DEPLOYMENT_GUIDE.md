@@ -12,38 +12,22 @@ Base (L2):
   L2CrossDomainMessenger (0x4200000000000000000000000000000000000007) → L2Oracle
 ```
 
-## Circular Dependency Challenge
+## Deployment Philosophy (No CREATE2 Required)
 
-Both contracts have immutable references to each other:
-- `L2Oracle` needs the `L1OracleRelay` address at deployment
-- `L1OracleRelay` needs the `L2Oracle` address at deployment
+The contracts now deploy in a straight line:
 
-### Solution: Use CREATE2
+1. **Deploy L2Oracle on Base.** It stores the deployer and waits for the L1 relay address.
+2. **Deploy L1OracleRelay on Mainnet.** Pass the deployed L2 oracle address to the constructor.
+3. **Initialize L2Oracle.** Call `initializeL1Relay` once to authorize the deployed L1 relay.
 
-Deploy `L1OracleRelay` using CREATE2 to predict its address before deploying `L2Oracle`.
+This removes the circular dependency and eliminates the need for deterministic CREATE2 flows.
 
 ## Deployment Steps
 
-### Option 1: Using CREATE2 (Recommended)
-
-#### Step 1: Calculate L1OracleRelay Address
-
-Use CREATE2 to predict the L1OracleRelay address before deploying:
+### Step 1: Deploy L2Oracle on Base
 
 ```bash
-# Use a CREATE2 factory or calculate the address
-# Formula: keccak256(0xff ++ deployerAddress ++ salt ++ keccak256(bytecode))
-```
-
-Tools:
-- [CREATE2 Calculator](https://github.com/mds1/create2crunch)
-- Foundry's `computeCreate2Address`
-
-#### Step 2: Deploy L2Oracle on Base
-
-```bash
-export L1_RELAY_ADDRESS=<predicted_l1_relay_address>
-export ORACLE_NAME="CANA/USD@Maseer"
+export ORACLE_NAME="CANA/USD@Maseer"   # optional
 
 forge script script/L2Oracle.s.sol:L2OracleScript \
   --rpc-url base \
@@ -51,49 +35,13 @@ forge script script/L2Oracle.s.sol:L2OracleScript \
   --verify
 ```
 
-#### Step 3: Deploy L1OracleRelay on Mainnet using CREATE2
+Record the deployed `L2Oracle` address from the script output.
 
-Deploy L1OracleRelay with the same salt used in Step 1:
-
-```bash
-export L1_ORACLE_ADDRESS=<maseer_aggregator_lens_address>
-export L2_ORACLE_ADDRESS=<deployed_l2_oracle_address>
-export MIN_GAS_LIMIT=200000
-# Use CREATE2 factory with the same salt
-forge script script/L1OracleRelay.s.sol:L1OracleRelayScript \
-  --rpc-url mainnet \
-  --broadcast \
-  --verify
-```
-
-Verify the deployed address matches the predicted address from Step 1.
-
-### Option 2: Deploy-Verify-Redeploy
-
-If CREATE2 is not available or preferred:
-
-#### Step 1: Deploy L2Oracle with Placeholder
-
-Deploy L2Oracle with a temporary L1 relay address (can be any non-zero address):
-
-```bash
-export L1_RELAY_ADDRESS=0x0000000000000000000000000000000000000001
-export ORACLE_NAME="CANA/USD@Maseer"
-
-forge script script/L2Oracle.s.sol:L2OracleScript \
-  --rpc-url base \
-  --broadcast \
-  --verify
-```
-
-Save the deployed L2Oracle address.
-
-#### Step 2: Deploy L1OracleRelay
+### Step 2: Deploy L1OracleRelay on Mainnet
 
 ```bash
 export L1_ORACLE_ADDRESS=<maseer_aggregator_lens_address>
 export L2_ORACLE_ADDRESS=<deployed_l2_oracle_address>
-export MIN_GAS_LIMIT=200000
 
 forge script script/L1OracleRelay.s.sol:L1OracleRelayScript \
   --rpc-url mainnet \
@@ -101,25 +49,20 @@ forge script script/L1OracleRelay.s.sol:L1OracleRelayScript \
   --verify
 ```
 
-Save the deployed L1OracleRelay address.
+Record the deployed `L1OracleRelay` address.
 
-#### Step 3: Redeploy L2Oracle with Correct Address
-
-Now redeploy L2Oracle with the actual L1OracleRelay address:
+### Step 3: Initialize L2Oracle with the L1 Relay Address
 
 ```bash
+export L2_ORACLE_ADDRESS=<deployed_l2_oracle_address>
 export L1_RELAY_ADDRESS=<deployed_l1_relay_address>
-export ORACLE_NAME="CANA/USD@Maseer"
 
-forge script script/L2Oracle.s.sol:L2OracleScript \
+forge script script/L2Oracle.s.sol:InitializeL2OracleScript \
   --rpc-url base \
-  --broadcast \
-  --verify
+  --broadcast
 ```
 
-#### Step 4: Update L1OracleRelay (if needed)
-
-Since L1OracleRelay's `l2Oracle` is immutable, you would need to redeploy it as well if the L2Oracle address changed. Alternatively, use Option 1 (CREATE2) to avoid this issue.
+This one-time call wires the Base oracle to the newly deployed L1 relay.
 
 ## Environment Variables
 
@@ -127,7 +70,6 @@ Since L1OracleRelay's `l2Oracle` is immutable, you would need to redeploy it as 
 
 | Variable | Required | Description | Default |
 |----------|----------|-------------|---------|
-| `L1_RELAY_ADDRESS` | Yes | Address of L1OracleRelay on mainnet | - |
 | `ORACLE_NAME` | No | Name/description of the oracle | "CANA/USD@Maseer" |
 
 ### For L1OracleRelay Deployment
@@ -136,7 +78,14 @@ Since L1OracleRelay's `l2Oracle` is immutable, you would need to redeploy it as 
 |----------|----------|-------------|---------|
 | `L1_ORACLE_ADDRESS` | Yes | Address of MaseerAggregatorLens | - |
 | `L2_ORACLE_ADDRESS` | Yes | Address of L2Oracle on Base | - |
-| `MIN_GAS_LIMIT` | No | Gas limit for L2 execution | 200000 |
+
+### For L2Oracle Initialization
+
+| Variable | Required | Description | Default |
+|----------|----------|-------------|---------|
+| `L2_ORACLE_ADDRESS` | Yes | Address of deployed L2Oracle on Base | - |
+| `L1_RELAY_ADDRESS` | Yes | Address of deployed L1OracleRelay on mainnet | - |
+
 ## Verification
 
 After deployment, verify the setup:
@@ -148,7 +97,7 @@ After deployment, verify the setup:
 cast call $L1_RELAY_ADDRESS "l1Oracle()(address)" --rpc-url mainnet
 cast call $L1_RELAY_ADDRESS "messenger()(address)" --rpc-url mainnet
 cast call $L1_RELAY_ADDRESS "l2Oracle()(address)" --rpc-url mainnet
-cast call $L1_RELAY_ADDRESS "minGasLimit()(uint32)" --rpc-url mainnet
+cast call $L1_RELAY_ADDRESS "MIN_GAS_LIMIT()(uint32)" --rpc-url mainnet
 ```
 
 ### On Base
@@ -172,12 +121,11 @@ Verify:
 Anyone can call the relay function to send price updates from L1 to L2:
 
 ```bash
-# Estimate gas cost for L2 execution
-cast estimate --value 0.001ether $L1_RELAY_ADDRESS "relayPrice()" --rpc-url mainnet
+# Estimate gas cost for L2 execution (no value required)
+cast estimate $L1_RELAY_ADDRESS "relayPrice()" --rpc-url mainnet
 
 # Send price update
 cast send $L1_RELAY_ADDRESS "relayPrice()" \
-  --value 0.001ether \
   --rpc-url mainnet \
   --private-key $PRIVATE_KEY
 ```

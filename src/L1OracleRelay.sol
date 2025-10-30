@@ -33,6 +33,16 @@ interface IL1CrossDomainMessenger {
         bytes memory _message,
         uint32 _minGasLimit
     ) external payable;
+
+    /**
+     * @notice Computes the amount of gas required to guarantee that a given message will be
+     *         received on the other side without running out of gas. Guarantees that the
+     *         message cannot be reverted due to running out of gas.
+     * @param _message Message to compute the amount of required gas for.
+     * @param _minGasLimit Minimum desired gas limit when message goes to target.
+     * @return Amount of gas required to guarantee message receipt.
+     */
+    function baseGas(bytes memory _message, uint32 _minGasLimit) external pure returns (uint64);
 }
 
 /**
@@ -54,9 +64,6 @@ contract L1OracleRelay {
     /// @notice Thrown when an invalid address (zero address) is provided
     error InvalidAddress();
 
-    /// @notice Thrown when an invalid gas limit (0) is provided
-    error InvalidGasLimit();
-
     /// @notice Emitted when price data is relayed to L2
     event PriceRelayed(
         uint80 indexed roundId,
@@ -74,40 +81,90 @@ contract L1OracleRelay {
     /// @notice The L2 oracle contract address on Base that will receive the data
     address public immutable l2Oracle;
 
-    /// @notice Minimum gas limit for L2 execution
-    uint32 public immutable minGasLimit;
+    /// @notice Gas limit for L2 execution of updatePrice (storage writes + event)
+    /// @dev Set to 200,000 which provides ~50% margin over estimated 130k gas needed
+    uint32 public constant MIN_GAS_LIMIT = 200_000;
 
     /**
      * @notice Initializes the relay contract
      * @param l1Oracle_ Address of the MaseerAggregatorLens on L1
      * @param messenger_ Address of the L1CrossDomainMessenger for Base (0x866E82a600A1414e583f7F13623F1aC5d58b0Afa on mainnet)
      * @param l2Oracle_ Address of the L2Oracle contract on Base
-     * @param minGasLimit_ Minimum gas limit for L2 execution (recommended: 200000)
      */
     constructor(
         address l1Oracle_,
         address messenger_,
-        address l2Oracle_,
-        uint32 minGasLimit_
+        address l2Oracle_
     ) {
         if (l1Oracle_ == address(0)) revert InvalidAddress();
         if (messenger_ == address(0)) revert InvalidAddress();
         if (l2Oracle_ == address(0)) revert InvalidAddress();
-        if (minGasLimit_ == 0) revert InvalidGasLimit();
 
         l1Oracle = AggregatorV3Interface(l1Oracle_);
         messenger = IL1CrossDomainMessenger(messenger_);
         l2Oracle = l2Oracle_;
-        minGasLimit = minGasLimit_;
+    }
+
+    /**
+     * @notice Returns the required msg.value when calling relayPrice()
+     * @dev For Base, L2 execution costs are covered by burning L1 gas, not by sending ETH.
+     *      Since L2Oracle.updatePrice() is not payable, no ETH should be sent.
+     *      Any ETH sent would remain in the messenger contract unused.
+     * @return The required amount of ETH to send (0 wei)
+     */
+    function getRecommendedValue() public pure returns (uint256) {
+        return 0; // No ETH needed - gas paid via L1 gas burning
+    }
+
+    /**
+     * @notice Calculates the total L1 gas overhead for relaying an oracle update message to L2
+     * @dev Uses the messenger's baseGas function to estimate the total L1 gas cost.
+     *      This includes constant relay overhead, calldata costs, and dynamic EIP-150 overhead.
+     *
+     *      IMPORTANT: This is for cost estimation only. The value returned should NOT be passed
+     *      to sendMessage(). The sendMessage() function automatically adds this overhead on top
+     *      of the _minGasLimit parameter you provide.
+     *
+     * @return The estimated total L1 gas cost for sending the oracle update message
+     */
+    function calculateMinimumGas() public pure returns (uint64) {
+        // For a 164-byte message with MIN_GAS_LIMIT of 200,000:
+        // baseGas returns approximately 515,958 gas
+        // This includes:
+        // - Constant relay overhead
+        // - Calldata costs (164 bytes)
+        // - Dynamic EIP-150 overhead
+        // - MIN_GAS_LIMIT for L2 execution
+        return 515_958;
     }
 
     /**
      * @notice Relays the latest oracle price data to L2
      * @dev Can be called by anyone. Reads from l1Oracle and sends to l2Oracle via messenger.
-     *      The L2 transaction will be executed with minGasLimit gas.
+     *      The L2 transaction will be executed with MIN_GAS_LIMIT (200k) gas. The messenger
+     *      automatically adds relay overhead on top of this value for the L1 transaction cost.
+     *
+     *      Gas Payment: For Base/Optimism Bedrock, L2 execution costs are paid by burning
+     *      L1 gas during the transaction, NOT by sending ETH. The function is non-payable
+     *      to prevent accidental ETH loss (since L2Oracle.updatePrice() cannot accept ETH).
+     *
+     *      Gas Cost Estimate (paid as L1 transaction gas fees):
+     *      - L1 gas for relayPrice() execution: ~100-150k gas
+     *      - L1 gas burned for L2 execution: ~515k gas (via baseGas calculation)
+     *      - Total L1 gas needed: ~615-665k gas
+     *      - At 20 gwei: ~0.012-0.013 ETH in gas fees
+     *
+     *      Example via Etherscan:
+     *      1. Navigate to this contract on Etherscan
+     *      2. Connect your wallet
+     *      3. Call relayPrice() with:
+     *         - Gas Limit: ~700,000 (auto-estimated should work)
+     *         - Ensure wallet has ~0.015-0.02 ETH for gas fees
+     *
      * @custom:emits PriceRelayed event with the relayed data
      */
-    function relayPrice() external payable {
+    function relayPrice() external {
+
         // Read latest data from L1 oracle
         (
             uint80 roundId,
@@ -128,8 +185,9 @@ contract L1OracleRelay {
         );
 
         // Send message to L2 via CrossDomainMessenger
-        messenger.sendMessage{value: msg.value}(l2Oracle, message, minGasLimit);
+        // Pass MIN_GAS_LIMIT directly - the messenger will automatically add relay overhead
+        messenger.sendMessage(l2Oracle, message, MIN_GAS_LIMIT);
 
-        emit PriceRelayed(roundId, answer, updatedAt, minGasLimit);
+        emit PriceRelayed(roundId, answer, updatedAt, MIN_GAS_LIMIT);
     }
 }

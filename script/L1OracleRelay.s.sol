@@ -16,15 +16,11 @@ import {AggregatorV3Interface} from "../src/MaseerAggregatorLens.sol";
  * Environment Variables Required:
  *   L1_ORACLE_ADDRESS - Address of MaseerAggregatorLens on mainnet
  *   L2_ORACLE_ADDRESS - Address of L2Oracle on Base
- *   MIN_GAS_LIMIT - Minimum gas limit for L2 execution (default: 200000)
  */
 contract L1OracleRelayScript is Script {
 
     // Mainnet Base L1CrossDomainMessenger
     address public constant L1_MESSENGER = 0x866E82a600A1414e583f7F13623F1aC5d58b0Afa;
-
-    // Default minimum gas limit for L2 execution
-    uint32 public constant DEFAULT_MIN_GAS_LIMIT = 200000;
 
     address public l1RelayAddress;
 
@@ -35,15 +31,6 @@ contract L1OracleRelayScript is Script {
         // Get L2 oracle address from environment
         address l2Oracle = vm.envAddress("L2_ORACLE_ADDRESS");
 
-        // Get minimum gas limit from environment or use default
-        uint32 minGasLimit;
-        try vm.envUint("MIN_GAS_LIMIT") returns (uint256 gasLimit) {
-            require(gasLimit <= type(uint32).max, "MIN_GAS_LIMIT too large");
-            minGasLimit = uint32(gasLimit);
-        } catch {
-            minGasLimit = DEFAULT_MIN_GAS_LIMIT;
-        }
-
         require(l1Oracle != address(0), "L1_ORACLE_ADDRESS must be set");
         require(l2Oracle != address(0), "L2_ORACLE_ADDRESS must be set");
 
@@ -52,22 +39,21 @@ contract L1OracleRelayScript is Script {
         address deployer = msg.sender;
         console.log("Deployer address: ", deployer);
 
-        _deployL1Relay(l1Oracle, l2Oracle, minGasLimit);
+        _deployL1Relay(l1Oracle, l2Oracle);
 
         vm.stopBroadcast();
     }
 
     function _deployL1Relay(
         address l1Oracle,
-        address l2Oracle,
-        uint32 minGasLimit
+        address l2Oracle
     ) internal {
         console.log("========= Deploying L1OracleRelay on Mainnet =========");
         console.log();
         console.log("L1 Oracle:       ", l1Oracle);
         console.log("L1 Messenger:    ", L1_MESSENGER);
         console.log("L2 Oracle:       ", l2Oracle);
-        console.log("Min Gas Limit:   ", minGasLimit);
+        console.log("Min Gas Limit:   ", 200_000, "(hardcoded constant)");
         console.log();
 
         // Verify L1 Oracle is valid
@@ -83,8 +69,7 @@ contract L1OracleRelayScript is Script {
         L1OracleRelay relay = new L1OracleRelay(
             l1Oracle,
             L1_MESSENGER,
-            l2Oracle,
-            minGasLimit
+            l2Oracle
         );
 
         l1RelayAddress = address(relay);
@@ -95,13 +80,13 @@ contract L1OracleRelayScript is Script {
         console.log("L1 Oracle:       ", address(relay.l1Oracle()));
         console.log("Messenger:       ", address(relay.messenger()));
         console.log("L2 Oracle:       ", relay.l2Oracle());
-        console.log("Min Gas Limit:   ", relay.minGasLimit());
+        console.log("Min Gas Limit:   ", relay.MIN_GAS_LIMIT());
         console.log();
         console.log("IMPORTANT: Verify L2Oracle on Base has this relay address authorized");
         console.log("           L2Oracle.l1Relay() should equal: ", address(relay));
         console.log();
         console.log("To relay a price update, call:");
-        console.log("  L1OracleRelay.relayPrice{value: gasFee}()");
+        console.log("  L1OracleRelay.relayPrice()");
         console.log();
     }
 
