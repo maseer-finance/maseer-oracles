@@ -6,6 +6,41 @@ A Chainlink-compatible price aggregator that converts 6-decimal GEM/USDT pip pri
 
 **Mainnet Address:** [`0x67503f2c392e4842d452043b8572ebf1d12b11a5`](https://etherscan.io/address/0x67503f2c392e4842d452043b8572ebf1d12b11a5)
 
+## Cross-Chain Oracle Components
+
+- **Base L2 L2Oracle:** [`0xdA0cDD294ABe17F95069A2856e7321c1bEcfA11A`](https://basescan.org/address/0xdA0cDD294ABe17F95069A2856e7321c1bEcfA11A)
+- **Mainnet L1OracleRelay:** [`0x204EC04Cb96c9EA64bF9330C03093E291CC1f63f`](https://etherscan.io/address/0x204EC04Cb96c9EA64bF9330C03093E291CC1f63f)
+
+### Cross-Chain Architecture
+
+```
+Mainnet (L1)                           Base (L2)
+---------------                        -----------------------------
+MaseerAggregatorLens ─┐                L2CrossDomainMessenger (CDM)
+                      │                └─> L2Oracle (stores rounds, serves reads)
+L1OracleRelay ────────┴─> L1 CDM ─────►
+```
+
+1. **Price sourcing:** `L1OracleRelay` reads the latest round from `MaseerAggregatorLens` on mainnet.
+2. **Message bridge:** The relay forwards the round data through the Optimism/Base cross-domain messenger using a fixed `MIN_GAS_LIMIT`.
+3. **Persistence on L2:** `L2Oracle` receives the message, stores the round, and exposes Chainlink-compatible read APIs for Base applications.
+
+### Operational Runbook
+
+**Deployment**
+1. Deploy `L2Oracle` on Base (`script/L2Oracle.s.sol:L2OracleScript`). The contract records the deployer and awaits the L1 relay address.
+2. Deploy `L1OracleRelay` on mainnet (`script/L1OracleRelay.s.sol:L1OracleRelayScript`), pointing it at the live `L2Oracle`.
+3. Initialize the L2 side once (`script/L2Oracle.s.sol:InitializeL2OracleScript`) so the oracle trusts the deployed relay.
+
+**Relaying Prices**
+- Any keeper can call `relayPrice()` on the L1 relay (no ETH required in `msg.value`; pay L1 gas only). The relay emits `PriceRelayed` with the bridged round.
+- After the bridge finalizes (≈1–3 minutes), `L2Oracle` updates `latestRound` and emits `PriceUpdated`.
+- Consumers on Base call `latestRoundData()`/`getRoundData()` just as they would against a Chainlink aggregator.
+
+**Resets & Redeployments**
+- If the L2 oracle needs to change, deploy a new instance and repeat the sequence above; the relay’s constructor takes the new address.
+- If only the L1 relay changes, deploy a replacement and run `initializeL1Relay` on the existing L2 oracle with the new relay address (allowed once, so redeploy L2 if already set).
+
 ## Overview
 
 MaseerAggregatorLens acts as a bridge between Maseer's internal oracle system and external protocols requiring Chainlink-compatible price feeds. It reads live prices from a Maseer pip contract (GEM/USDT) and converts them to the industry-standard 8-decimal GEM/USD format using a Chainlink USDT/USD oracle.
