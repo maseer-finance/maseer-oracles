@@ -36,6 +36,7 @@ forge script script/L2Oracle.s.sol:L2OracleScript \
 ```
 
 Record the deployed `L2Oracle` address from the script output.
+> **Note:** The account that deploys the L2 oracle must also run the initialization in Step 3 (the contract stores the deployer and only accepts the relay address from that caller).
 
 ### Step 2: Deploy L1OracleRelay on Mainnet
 
@@ -63,6 +64,7 @@ forge script script/L2Oracle.s.sol:InitializeL2OracleScript \
 ```
 
 This one-time call wires the Base oracle to the newly deployed L1 relay.
+Attempts to call `initializeL1Relay` again will revert, so ensure the address is correct before broadcasting.
 
 ## Environment Variables
 
@@ -165,13 +167,13 @@ cast call $L2_ORACLE_ADDRESS "latestRoundData()(uint80,int256,uint256,uint256,ui
 ## Contract Addresses
 
 ### Mainnet
-- **MaseerAggregatorLens**: `<to_be_filled>`
+- **MaseerAggregatorLens**: `0x67503f2c392e4842d452043b8572ebf1d12b11a5`
 - **L1CrossDomainMessenger**: `0x866E82a600A1414e583f7F13623F1aC5d58b0Afa` (Base mainnet)
-- **L1OracleRelay**: `<to_be_filled>`
+- **L1OracleRelay**: `0x204EC04Cb96c9EA64bF9330C03093E291CC1f63f`
 
 ### Base
 - **L2CrossDomainMessenger**: `0x4200000000000000000000000000000000000007` (predeploy)
-- **L2Oracle**: `<to_be_filled>`
+- **L2Oracle**: `0xdA0cDD294ABe17F95069A2856e7321c1bEcfA11A`
 
 ## Security Considerations
 
