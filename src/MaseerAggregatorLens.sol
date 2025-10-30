@@ -110,7 +110,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
      * @notice Initializes the aggregator lens with a pip contract, USDT/USD oracle, and name
      * @param pip_ Address of the Maseer pip contract providing GEM/USDT prices
      * @param usdtUsdOracle_ Address of the Chainlink USDT/USD oracle for conversion
-     * @param name_ The name/description for this oracle (e.g., "GEM/USD@Maseer")
+     * @param name_ The name/description for this oracle (e.g., "GEM/USD at Maseer")
      * @dev The pip must return prices in 6 decimal precision to match USDT's decimals.
      *      When deployed behind a proxy, storage starts uninitialized and gets set on first poke().
      */
@@ -125,7 +125,7 @@ contract MaseerAggregatorLens is MaseerImplementation, AggregatorV3Interface {
 
     /**
      * @notice Returns the description/name of this price feed
-     * @return Human-readable description of the feed (e.g., "GEM/USD@Maseer")
+     * @return Human-readable description of the feed (e.g., "GEM/USD at Maseer")
      * @dev Set during construction as immutable value
      */
     function description() external view override returns (string memory) {
